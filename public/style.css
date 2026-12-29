@@ -159,3 +159,8 @@ button:hover, .button:hover { border-color: var(--muted); }
 .steps { padding-left: 1.4rem; max-width: 62ch; } .steps li { margin-bottom: .5rem; overflow-wrap: anywhere; }
 .row input[type=search], .row input[type=password] { flex: 1 1 18rem; max-width: 40rem; min-width: 0; }
 input[type=password] { padding: .6rem .9rem; background: var(--panel); border: 1px solid var(--line); border-radius: .4rem; }
+
+.vk-link { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; padding: .3rem .3rem .3rem .8rem; background: var(--bg); border: 1px solid var(--line); border-radius: .4rem; max-width: 100%; }
+.vk-link .prefix { color: var(--muted); }
+.row .vk-link input[type=text] { flex: 0 1 8.5rem; width: 8.5rem; min-width: 0; padding: .3rem .5rem; }
+@media (max-width: 760px) { .vk-link .prefix:first-child { flex: 0 0 100%; } }

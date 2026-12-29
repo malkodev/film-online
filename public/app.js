@@ -262,13 +262,39 @@ function copyVk(v) {
 }
 
 function vkPanel(film) {
-  const link = h('input', { type: 'text', placeholder: 'или вставь ссылку сюда', 'aria-label': 'Ссылка на видео VK' });
+  // Начало ссылки уже на месте, остаются цифры. Полную ссылку тоже можно вставить, она разложится сама.
+  let sign = '-';
+  let full = null;
+  const prefix = h('span', { class: 'prefix' }, 'https://vkvideo.ru/video-');
+  const digits = (label, example, oninput) => h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: example, 'aria-label': label, oninput });
+  const setSign = (value) => { sign = value; prefix.textContent = `https://vkvideo.ru/video${sign}`; };
+  const owner = digits('Первое число из ссылки VK', '123456789', () => {
+    const text = owner.value.trim();
+    const parsed = parseVk(text);
+    const pair = parsed ? parsed.id.match(/^(-?)(\d+)_(\d+)$/) : text.match(/^(-?)(\d+)[_ ]+(\d+)$/);
+    if (pair) {
+      full = parsed && text;
+      setSign(parsed ? pair[1] : '-');
+      owner.value = pair[2];
+      video.value = pair[3];
+      video.focus();
+      return;
+    }
+    full = null;
+    setSign('-');
+    // На цифровой клавиатуре iPhone нет подчёркивания, поэтому любой разделитель переводит во второе поле.
+    if (/^\d+[^\d]$/.test(text) || /^\d+ $/.test(owner.value)) { owner.value = text.replace(/\D/g, ''); video.focus(); }
+  });
+  const video = digits('Второе число из ссылки VK', '456239017', () => { full = null; });
   return [
-    h('p', { class: 'muted' }, 'Нашёл видео? Скопируй ссылку на него, вернись сюда и нажми кнопку.'),
+    h('p', { class: 'muted' }, 'Нашёл видео? Скопируй ссылку на него и нажми «Смотреть скопированное» или впиши цифры из ссылки.'),
     h('form', { class: 'row', onsubmit: (e) => {
       e.preventDefault();
-      openVkLink(link.value, film).catch((err) => toast(err.message));
-    } }, navigator.clipboard?.readText && h('button', { type: 'button', onclick: () => pasteVk(film) }, 'Смотреть скопированное'), link, h('button', {}, 'Смотреть')),
+      const [a, b] = [owner.value.trim(), video.value.trim()];
+      if (!full && !(/^\d+$/.test(a) && /^\d+$/.test(b))) { toast('Нужны оба числа из ссылки: до и после подчёркивания.'); (/^\d+$/.test(a) ? video : owner).focus(); return; }
+      openVkLink(full || `https://vkvideo.ru/video${sign}${a}_${b}`, film).catch((err) => toast(err.message));
+    } }, navigator.clipboard?.readText && h('button', { type: 'button', onclick: () => pasteVk(film) }, 'Смотреть скопированное'),
+      h('span', { class: 'vk-link' }, prefix, owner, h('span', { class: 'prefix' }, '_'), video), h('button', {}, 'Смотреть')),
   ];
 }
 
