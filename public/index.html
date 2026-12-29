@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Луч</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="logo" href="#/"><img src="/icon.svg" alt="">Луч</a>
+    <nav class="sections" aria-label="Разделы">
+      <a href="#/s/films">Фильмы</a>
+      <a href="#/s/series">Сериалы</a>
+      <a href="#/s/cartoons">Мультфильмы</a>
+      <a href="#/my">Мои файлы</a>
+      <a href="#/vk">VK Видео</a>
+    </nav>
+    <form class="search" role="search">
+      <input type="search" name="q" placeholder="Название фильма" aria-label="Поиск по названию" autocomplete="off">
+      <button>Найти</button>
+    </form>
+  </header>
+  <main id="view" tabindex="-1"></main>
+  <div id="player" class="player" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

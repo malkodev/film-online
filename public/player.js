@@ -1,0 +1,260 @@
+// Полноэкранный плеер. Файлы, которые браузер не умеет играть сам, сервер отдаёт потоком через ffmpeg:
+// такой поток начинается с нужного места, поэтому реальное время = base + video.currentTime.
+import { h, get, clock, toast, parseCues, moveFocus } from './util.js';
+
+const root = document.getElementById('player');
+let close = null;
+export const isOpen = () => Boolean(close);
+export const closePlayer = () => close?.();
+
+const hevc = document.createElement('video').canPlayType('video/mp4; codecs="hvc1.1.6.L120.90"') ? 1 : 0;
+
+function open(onClose) {
+  close?.();
+  root.replaceChildren();
+  root.className = 'player';
+  root.hidden = false;
+  document.body.style.overflow = 'hidden';
+  const back = document.activeElement;
+  root.requestFullscreen?.().catch(() => {});
+  close = () => {
+    close = null;
+    onClose?.();
+    root.hidden = true;
+    root.replaceChildren();
+    document.body.style.overflow = '';
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (back?.isConnected) back.focus();
+    dispatchEvent(new Event('player-closed'));
+  };
+}
+
+const backButton = () => h('button', { onclick: () => closePlayer() }, '← Назад');
+
+export function playVk(v) {
+  open();
+  root.classList.add('vk');
+  const button = backButton();
+  root.append(
+    h('div', { class: 'hud head' }, button, h('span', {}, v.title)),
+    h('iframe', { src: v.embed, allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', allowfullscreen: true, title: v.title }),
+  );
+  button.focus();
+}
+
+// source: { title, key, film?, progress?, next?, localId } или { title, key, film, files: [{url, label, duration}] }
+export async function play(source) {
+  const video = h('video', { playsinline: true });
+  const cueBox = h('div', { class: 'cue' });
+  const wait = h('div', { class: 'wait' }, 'Загружаю…');
+  const local = Boolean(source.localId);
+  let info = null;
+  let base = 0;
+  let audio = 0;
+  let file = 0;
+  let streaming = false;
+  let cues = [];
+  let pending = null;
+  let seekTimer;
+  let idleTimer;
+  let loadId = 0;
+  let lastRetry = 0;
+  let alive = true;
+
+  const duration = () => info?.duration || (Number.isFinite(video.duration) ? video.duration : 0) || source.files?.[file].duration || 0;
+  const now = () => pending ?? base + video.currentTime;
+
+  const playBtn = h('button', { class: 'play primary', onclick: () => toggle() }, 'Пауза');
+  const seek = h('input', { type: 'range', class: 'seek', min: '0', max: '1000', step: '1', value: '0', 'aria-label': 'Перемотка',
+    oninput: () => seekTo((seek.value / 1000) * duration()) });
+  const time = h('span', { class: 'time' }, '0:00');
+  const volume = h('input', { type: 'range', class: 'volume', min: '0', max: '1', step: '0.05', value: String(video.volume), 'aria-label': 'Громкость',
+    oninput: () => { video.volume = Number(volume.value); video.muted = false; } });
+  const options = h('span', { class: 'row', style: 'margin:0' });
+  const full = h('button', { onclick: () => toggleFull() }, 'Во весь экран');
+  const foot = h('div', { class: 'hud foot' }, seek, h('div', { class: 'controls' },
+    playBtn,
+    h('button', { onclick: () => seekTo(now() - 10), 'aria-label': 'Назад на 10 секунд' }, '−10 с'),
+    h('button', { onclick: () => seekTo(now() + 30), 'aria-label': 'Вперёд на 30 секунд' }, '+30 с'),
+    source.next && h('button', { onclick: () => source.next() }, 'Следующая серия'),
+    time, options, volume, full));
+
+  function save(beacon) {
+    const d = duration();
+    if (!source.key || !d || !video.readyState || pending !== null) return;
+    const body = JSON.stringify({ key: source.key, time: Math.min(now(), d), duration: d, film: source.film });
+    if (beacon) navigator.sendBeacon('/api/progress', body);
+    else fetch('/api/progress', { method: 'POST', body }).catch(() => {});
+  }
+  const saver = setInterval(() => { if (!video.paused) save(); }, 10000);
+  const onHide = () => save(true);
+  addEventListener('pagehide', onHide);
+
+  open(() => {
+    save(true);
+    alive = false;
+    loadId++;
+    clearInterval(saver);
+    clearTimeout(seekTimer);
+    clearTimeout(idleTimer);
+    removeEventListener('pagehide', onHide);
+    document.removeEventListener('keydown', onKey, true);
+    video.removeAttribute('src');
+    video.load();
+  });
+  root.append(video, cueBox, wait, h('div', { class: 'hud head' }, backButton(), h('span', {}, source.title)), foot);
+  document.addEventListener('keydown', onKey, true);
+  root.onmousemove = wake;
+  video.onclick = () => toggle();
+  playBtn.focus();
+  wake();
+
+  function fail(text) {
+    wait.hidden = false;
+    wait.replaceChildren(text);
+    wake();
+  }
+  function wake() {
+    root.classList.remove('idle');
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { if (!video.paused && root.querySelector('select:focus') === null) root.classList.add('idle'); }, 3500);
+  }
+  function toggle() { if (video.paused) video.play().catch(() => {}); else video.pause(); wake(); }
+  function toggleFull() {
+    if (document.fullscreenElement) document.exitFullscreen(); else root.requestFullscreen?.().catch(() => {});
+  }
+
+  async function load(t, autoplay = true) {
+    const my = ++loadId;
+    wait.hidden = false;
+    wait.textContent = 'Загружаю…';
+    video.pause();
+    if (streaming) {
+      let start = t;
+      if (t > 0) start = (await get(`/api/seek?id=${source.localId}&t=${t}&hevc=${hevc}`).catch(() => ({ start: t }))).start;
+      if (my !== loadId) return;
+      base = start;
+      video.src = `/stream/${source.localId}?audio=${audio}&start=${start}&hevc=${hevc}`;
+    } else {
+      base = 0;
+      video.src = local ? `/media/${source.localId}` : source.files[file].url;
+      if (t > 0) video.addEventListener('loadedmetadata', () => { if (my === loadId) video.currentTime = t; }, { once: true });
+    }
+    pending = null;
+    if (autoplay) video.play().catch(() => {});
+  }
+
+  // Несколько нажатий подряд складываются в одну перемотку.
+  function seekTo(t) {
+    const d = duration();
+    pending = Math.max(0, d ? Math.min(t, d - 1) : t);
+    draw();
+    wake();
+    clearTimeout(seekTimer);
+    seekTimer = setTimeout(() => {
+      const target = pending;
+      const paused = video.paused;
+      const inBuffer = [...Array(video.buffered.length).keys()].some((i) => target - base >= video.buffered.start(i) && target - base < video.buffered.end(i) - 1);
+      if (streaming && !inBuffer) load(target, !paused);
+      else { video.currentTime = target - base; pending = null; }
+    }, 350);
+  }
+
+  function draw() {
+    const t = now();
+    const d = duration();
+    time.textContent = d ? `${clock(t)} / ${clock(d)}` : clock(t);
+    if (d) seek.value = String((t / d) * 1000);
+    seek.setAttribute('aria-valuetext', clock(t));
+    const text = cues.filter((c) => t >= c.start && t < c.end).map((c) => c.text).join('\n');
+    if (cueBox.textContent !== text) cueBox.textContent = text;
+  }
+
+  video.ontimeupdate = draw;
+  video.onplaying = () => { wait.hidden = true; playBtn.textContent = 'Пауза'; wake(); };
+  video.onwaiting = () => { wait.hidden = false; wait.textContent = 'Загружаю…'; };
+  video.oncanplay = () => { wait.hidden = true; };
+  video.onpause = () => { playBtn.textContent = 'Смотреть'; save(); wake(); };
+  video.onended = () => { if (source.next) source.next(); else wake(); };
+  video.onerror = () => {
+    if (!alive || !video.getAttribute('src')) return;
+    if (local && info?.hasFfmpeg && Date.now() - lastRetry > 15000) {
+      // Прямое воспроизведение не удалось или поток оборвался: продолжаем через ffmpeg с того же места.
+      lastRetry = Date.now();
+      const t = now();
+      streaming = true;
+      load(t);
+      return;
+    }
+    fail(local && !info?.hasFfmpeg
+      ? 'Браузер не умеет играть этот файл сам. Установи ffmpeg командой brew install ffmpeg и перезапусти сайт.'
+      : 'Видео не загрузилось. Попробуй другое качество или открой фильм позже.');
+  };
+
+  function select(label, list, current, onchange) {
+    const el = h('select', { onchange: () => { onchange(el.value); playBtn.focus(); } },
+      list.map((o) => h('option', { value: String(o.id), selected: String(o.id) === String(current) }, o.label)));
+    options.append(h('label', {}, label, el));
+  }
+
+  async function setSubs(id) {
+    cues = [];
+    draw();
+    if (!id) return;
+    try {
+      const res = await fetch(`/subs/${source.localId}/${id}`);
+      if (!res.ok) throw new Error();
+      cues = parseCues(await res.text());
+    } catch { toast('Субтитры не загрузились'); }
+  }
+
+  function onKey(e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const el = document.activeElement;
+    const hidden = root.classList.contains('idle');
+    const inSelect = el?.tagName === 'SELECT';
+    const act = (fn) => { e.preventDefault(); e.stopPropagation(); fn(); };
+    if (['Escape', 'Backspace', 'BrowserBack', 'GoBack'].includes(e.key)) return act(() => close?.());
+    if (e.key === ' ' || e.key === 'MediaPlayPause' || e.code === 'KeyK') { if (!inSelect) return act(toggle); }
+    if (e.code === 'KeyF') return act(toggleFull);
+    if (e.code === 'KeyM') return act(() => { video.muted = !video.muted; });
+    if (e.key.startsWith('Arrow')) {
+      const side = e.key === 'ArrowLeft' ? -10 : e.key === 'ArrowRight' ? 10 : 0;
+      // Панель скрыта или выбрана полоса перемотки: влево и вправо мотают, иначе ходим по кнопкам.
+      if (side && (hidden || el === seek)) return act(() => seekTo(now() + side));
+      if (hidden) return act(wake);
+      wake();
+      if (inSelect && !side) return;
+      if (el === volume && side) return;
+      return act(() => moveFocus(e.key, root));
+    }
+    if (e.key === 'Enter' && hidden) return act(toggle);
+    wake();
+  }
+
+  try {
+    if (local) {
+      info = await get(`/api/local?id=${source.localId}`);
+      if (!alive) return;
+      audio = info.defaultAudio;
+      streaming = info.hasFfmpeg && !info.direct;
+      if (info.audio.length > 1) {
+        select('Озвучка', info.audio.map((a, i) => ({ id: i, label: a.label })), audio, (v) => {
+          audio = Number(v);
+          const t = now();
+          // Браузер сам дорожки не переключает, поэтому любую, кроме основной, отдаёт ffmpeg.
+          streaming = !info.direct || audio !== info.defaultAudio;
+          load(t);
+        });
+      }
+      if (info.subs.length) select('Субтитры', [{ id: '', label: 'Выключены' }, ...info.subs], '', setSubs);
+      if (info.height) options.append(h('span', { class: 'muted' }, `${info.width}×${info.height}`));
+    } else if (source.files.length > 1) {
+      select('Качество', source.files.map((f, i) => ({ id: i, label: f.label })), 0, (v) => { const t = now(); file = Number(v); load(t); });
+    }
+    const p = source.progress;
+    await load(p && p.time > 30 && p.time < p.duration * 0.95 ? p.time - 3 : 0);
+  } catch (err) {
+    if (alive) fail(err.message);
+  }
+}
