@@ -4,6 +4,7 @@ import { parseTitle, parsePath, sectionFromPath, matches } from '../lib/library.
 import { parseVk, vkSearchUrl, vkPageUrl } from '../public/shared/vk.js';
 import { toFilm, pickArchiveFiles, cleanQuery, pickStart } from '../public/shared/catalog.js';
 import { describe, decodeText } from '../lib/media.js';
+import { parseMoment } from '../public/shared/text.js';
 import { parseCues } from '../public/util.js';
 
 test('название, год и серия из имени файла', () => {
@@ -82,4 +83,9 @@ test('сезоны из папок и русских имён', () => {
   assert.deepEqual(t('/x/Фильмы/Брат.mkv'), ['Брат', null]);
   assert.equal(sectionFromPath('/Мультфильмы/Ну погоди.mp4'), 'cartoons');
   assert.equal(sectionFromPath('/Брат.mp4'), null);
+});
+
+test('время для перехода внутри видео', () => {
+  assert.deepEqual(['45', '90', '12:30', '1:12:30', ' 0 '].map(parseMoment), [2700, 5400, 750, 4350, 0]);
+  assert.deepEqual(['', 'abc', '1:75', '1:2:3:4', '-5'].map(parseMoment), [null, null, null, null, null]);
 });

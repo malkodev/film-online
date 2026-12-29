@@ -3,6 +3,7 @@ import { stopTab } from './shared/web-source.js';
 // такой поток начинается с нужного места, поэтому реальное время = base + video.currentTime.
 import { pickStart } from './shared/catalog.js';
 import { youtubeEmbed } from './shared/youtube.js';
+import { parseMoment } from './shared/text.js';
 import { h, get, post, ONLINE, clock, toast, loader, parseCues, moveFocus } from './util.js';
 
 const root = document.getElementById('player');
@@ -34,20 +35,26 @@ function open(onClose) {
 
 const backButton = () => h('button', { onclick: () => closePlayer() }, '← Назад');
 
-export const playVk = (v) => playEmbed(v.title, v.embed, 'Открываю плеер VK…', true);
-export const playYoutube = (v) => playEmbed(v.title, youtubeEmbed(v.id), 'Открываю YouTube…');
+export const playVk = (v) => playEmbed(v.title, (t) => v.embed + (t ? `&t=${Math.floor(t / 3600)}h${Math.floor(t / 60) % 60}m${t % 60}s` : ''), 'Открываю плеер VK…', true);
+export const playYoutube = (v) => playEmbed(v.title, (t) => youtubeEmbed(v.id) + (t ? `&start=${t}` : ''), 'Открываю YouTube…');
 
 // autoHide: прятать «Назад» и название. Для YouTube выключено: его правила запрещают класть что-либо поверх плеера.
-function playEmbed(title, src, waiting, autoHide = false) {
+// srcAt(секунды): адрес плеера, который начинает с этого места.
+function playEmbed(title, srcAt, waiting, autoHide = false) {
   // Страница не видит движений мыши внутри чужого плеера. Поэтому, когда панель спрятана, поверх лежит
   // прозрачный слой: первое движение или касание возвращает панель, и слой сразу уходит.
   let timer;
   let from = null;
+  const minute = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: 'Минута', 'aria-label': 'Перейти на минуту' });
   const wake = () => {
     if (!autoHide) return;
     root.classList.remove('idle');
     clearTimeout(timer);
-    timer = setTimeout(() => { from = null; root.classList.add('idle'); }, 4000);
+    timer = setTimeout(() => {
+      if (document.activeElement === minute) return wake(); // вписывают минуту
+      from = null;
+      root.classList.add('idle');
+    }, 4000);
   };
   const catcher = h('div', { class: 'catcher', onclick: wake, onpointermove: (e) => {
     // Браузер шлёт событие и при неподвижной мыши, когда слой появляется под курсором.
@@ -58,7 +65,10 @@ function playEmbed(title, src, waiting, autoHide = false) {
   const onKey = (e) => {
     const leave = ['Escape', 'Backspace', 'BrowserBack', 'GoBack'].includes(e.key);
     const hidden = root.classList.contains('idle');
+    const typing = document.activeElement === minute;
     wake();
+    if (typing && ['Backspace', 'ArrowLeft', 'ArrowRight'].includes(e.key) && minute.value) return;
+    if (!hidden && e.key.startsWith('Arrow')) { e.preventDefault(); e.stopPropagation(); moveFocus(e.key, root); return; }
     if (!leave && !hidden) return;
     e.preventDefault();
     e.stopPropagation();
@@ -69,13 +79,27 @@ function playEmbed(title, src, waiting, autoHide = false) {
   root.classList.add('vk');
   root.classList.toggle('auto', autoHide);
   const button = backButton();
-  const wait = h('div', { class: 'wait', role: 'status' }, loader(waiting));
-  root.append(
-    h('div', { class: 'hud head' }, button, h('span', {}, title)), wait,
-    h('iframe', { onload: () => { wait.remove(); wake(); }, src, referrerpolicy: 'strict-origin-when-cross-origin', // без адреса сайта YouTube не играет
-       allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', allowfullscreen: true, title }),
-    ...(autoHide ? [catcher] : []),
-  );
+  const makeFrame = (t) => {
+    const wait = h('div', { class: 'wait', role: 'status' }, loader(waiting));
+    const frame = h('iframe', { onload: () => { wait.remove(); wake(); }, src: srcAt(t), referrerpolicy: 'strict-origin-when-cross-origin', // без адреса сайта YouTube не играет
+      allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', allowfullscreen: true, title });
+    return [wait, frame];
+  };
+  let shown = makeFrame(0);
+  // Чужой плеер открывается заново с нужного места. Новый iframe, а не новый src: иначе кнопка «Назад» браузера листала бы плеер.
+  const jump = h('form', { class: 'jump', onsubmit: (e) => {
+    e.preventDefault();
+    const t = parseMoment(minute.value);
+    if (t === null) { toast('Впиши минуту, например 45, или время 1:12:30.'); minute.focus(); return; }
+    const next = makeFrame(t);
+    shown[0].remove();
+    shown[1].replaceWith(...next);
+    shown = next;
+    minute.value = '';
+    button.focus();
+    wake();
+  } }, minute, h('button', {}, 'Перейти'));
+  root.append(h('div', { class: 'hud head' }, button, h('span', { class: 'hud-title' }, title), jump), ...shown, ...(autoHide ? [catcher] : []));
   button.focus();
 }
 

@@ -168,3 +168,9 @@ input[type=password] { padding: .6rem .9rem; background: var(--panel); border: 1
 .player.vk.auto .hud { position: absolute; z-index: 2; background: linear-gradient(#000c, #0000); }
 .catcher { display: none; position: absolute; inset: 0; z-index: 1; }
 .player.idle .catcher { display: block; }
+
+.hud-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump { display: flex; gap: .4rem; flex: none; }
+.jump input[type=text] { width: 6.5rem; min-width: 0; min-height: 3rem; padding: .3rem .7rem; }
+.player.vk .hud button { white-space: nowrap; }
+@media (max-width: 760px) { .player.vk .hud { gap: .5rem; flex-wrap: wrap; } .hud-title { order: 1; flex: 1 0 100%; } .jump { margin-left: auto; } .jump input[type=text] { width: 5.4rem; padding-inline: .5rem; } }
