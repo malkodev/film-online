@@ -6,3 +6,8 @@ await fs.cp('public', 'dist', { recursive: true });
 const html = await fs.readFile('dist/index.html', 'utf8');
 if (!html.includes('data-mode="server"')) throw new Error('В index.html нет data-mode="server"');
 await fs.writeFile('dist/index.html', html.replace('data-mode="server"', 'data-mode="online"'));
+
+if (process.env.OFFLINE_BUILD !== '1') {
+  const { buildIndex } = await import('./rezka-index.js');
+  await buildIndex();
+}
