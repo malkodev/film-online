@@ -1,3 +1,4 @@
+import { fetchRezka } from './public/shared/rezka.js';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -230,6 +231,11 @@ const routes = {
     const local = listLocal().filter(same).map(card);
     if (!item.episode) local.sort((a, b) => (b.id === item.id) - (a.id === item.id));
     return { ...card(item), facts: [], local, vk: [], vkSearch: vkSearchUrl([item.title, item.year].filter(Boolean).join(' ')) };
+  },
+  'GET /api/rezka': async (req, url) => {
+    const q = (url.searchParams.get('q') || '').trim();
+    if (!q || q.length > 200) throw new HttpError(400, 'Проверь название фильма');
+    return { html: await fetchRezka(q) };
   },
   'GET /api/search': async (req, url) => {
     const q = (url.searchParams.get('q') || '').trim();
