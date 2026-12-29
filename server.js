@@ -2,6 +2,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import { randomBytes, randomInt } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +28,7 @@ const MIME = {
 catalog.useCache(diskCache(path.join(DATA, 'cache')));
 catalog.useFetchOptions({ headers: { 'User-Agent': 'LocalFilmPlayer/1.0 (personal local app)' } });
 const store = await openStore(path.join(DATA, 'state.json'), { folders: [path.join(os.homedir(), 'Movies')], progress: {}, vk: [] });
-const meta = await openStore(path.join(DATA, 'films.json'), { films: {} });
+const meta = await openStore(path.join(DATA, 'films.json'), { films: {}, edits: {} });
 
 let library = { items: new Map(), errors: [] };
 const probes = new Map();
@@ -54,13 +55,23 @@ function getProbe(item) {
 
 const lookupKey = (item) => `${item.title.toLowerCase()}|${item.year || ''}`;
 
+// Правки человека важнее найденного. film: false значит «эта карточка не подходит».
+function about(item) {
+  const key = lookupKey(item);
+  const edit = meta.data.edits[key] || {};
+  const film = edit.film === false ? null : edit.film || meta.data.films[key]?.film || null;
+  return { film, edit };
+}
+
 function card(item) {
-  const film = meta.data.films[lookupKey(item)]?.film;
+  const { film, edit } = about(item);
   return {
-    kind: 'local', id: item.id, filmId: film?.id || null, section: film?.section || (item.episode ? 'series' : 'films'),
-    show: item.title, title: film?.title || item.title, originalTitle: film?.originalTitle || null,
-    year: item.year || film?.year || null, episode: item.episode, description: film?.description || '',
-    page: film?.page || null, file: path.basename(item.path),
+    kind: 'local', id: item.id, filmId: film?.id || null, show: item.title, edited: Object.keys(edit).length > 0,
+    section: edit.section || film?.section || (item.episode ? 'series' : item.folderSection || 'films'),
+    genres: edit.genres || film?.genres || [],
+    title: edit.title || film?.title || item.title, originalTitle: film?.originalTitle || null,
+    year: edit.year || item.year || film?.year || null, episode: item.episode, description: film?.description || '',
+    page: film?.page || null, file: path.basename(item.path), added: item.added,
     poster: item.image ? `/poster/${item.id}` : film?.poster || (media.hasFfmpeg ? `/poster/${item.id}` : null),
     progress: store.data.progress[`local:${item.id}`] || null,
   };
@@ -91,7 +102,7 @@ async function lookupMeta() {
     for (const item of listLocal()) {
       const key = lookupKey(item);
       const known = meta.data.films[key];
-      if (known && (known.film || Date.now() - known.at < RETRY_LOOKUP)) continue;
+      if (known && (known.film?.genres || Date.now() - known.at < RETRY_LOOKUP)) continue;
       const film = await catalog.identify(item);
       meta.data.films[key] = { at: Date.now(), film };
       await meta.save();
@@ -136,13 +147,16 @@ function parseRange(header, size) {
   return start > end || start >= size ? false : { start, end };
 }
 
-async function readJson(req) {
+async function readBody(req) {
   let text = '';
   for await (const chunk of req) {
     text += chunk;
     if (text.length > 100_000) throw new HttpError(413, 'Слишком большой запрос');
   }
-  try { return JSON.parse(text || '{}'); } catch { throw new HttpError(400, 'Неверный запрос'); }
+  return text;
+}
+async function readJson(req) {
+  try { return JSON.parse(await readBody(req) || '{}'); } catch (err) { throw err.status ? err : new HttpError(400, 'Неверный запрос'); }
 }
 
 const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
@@ -173,13 +187,13 @@ const pickFolder = () => new Promise((resolve, reject) => {
 
 const folderInfo = () => ({
   folders: store.data.folders.map((f) => ({ path: f, missing: library.errors.some((e) => e.folder === f) })),
-  canPick: process.platform === 'darwin', hasFfmpeg: media.hasFfmpeg,
+  canPick: process.platform === 'darwin', lan: lanInfo(), hasFfmpeg: media.hasFfmpeg,
 });
 
 const vkCard = (v) => ({ kind: 'vk', ...v });
 
 const routes = {
-  'GET /api/home': async () => {
+  'GET /api/home': async (req) => {
     await rescan();
     lookupMeta();
     const local = listLocal().map(card);
@@ -188,8 +202,9 @@ const routes = {
       .sort(([, a], [, b]) => b.at - a.at)
       .map(([key, p]) => (key.startsWith('local:') ? local.find((c) => c.id === key.slice(6)) : p.film && { ...p.film, progress: p }))
       .filter(Boolean).slice(0, 12);
-    return { watching, local, vk: store.data.vk.map(vkCard), ...folderInfo() };
+    return { watching, local, vk: store.data.vk.map(vkCard), canManage: isLocal(req), ...(isLocal(req) ? folderInfo() : { folders: [], hasFfmpeg: media.hasFfmpeg }) };
   },
+  'GET /api/me': (req) => ({ canManage: isLocal(req) }),
   'GET /api/classics': () => catalog.classics(),
   'GET /api/genres': () => Object.entries(catalog.GENRES).map(([id, [title]]) => ({ id, title })),
   'GET /api/browse': (req, url) => catalog.browse({
@@ -210,17 +225,16 @@ const routes = {
   // Файл без карточки в каталоге: одна страница на фильм или на весь сериал.
   'GET /api/show': (req, url) => {
     const item = getItem(url.searchParams.get('id'));
-    const own = item.episode ? listLocal().filter((i) => i.episode && i.title === item.title) : [item];
-    const local = own.map(card);
-    return { ...local[0], facts: [], local, vk: [], vkSearch: vkSearchUrl([item.title, item.year].filter(Boolean).join(' ')) };
+    const { film } = about(item);
+    const same = (i) => i.id === item.id || (item.episode ? i.episode && i.title === item.title : !i.episode && film && about(i).film?.id === film.id);
+    const local = listLocal().filter(same).map(card);
+    if (!item.episode) local.sort((a, b) => (b.id === item.id) - (a.id === item.id));
+    return { ...card(item), facts: [], local, vk: [], vkSearch: vkSearchUrl([item.title, item.year].filter(Boolean).join(' ')) };
   },
   'GET /api/search': async (req, url) => {
     const q = (url.searchParams.get('q') || '').trim();
     if (!q) return { local: [], vk: [], films: [], vkSearch: vkSearchUrl('') };
-    const local = listLocal().filter((i) => {
-      const film = meta.data.films[lookupKey(i)]?.film;
-      return matches({ ...i, foundTitle: film?.title, originalTitle: film?.originalTitle }, q);
-    }).map(card);
+    const local = listLocal().map(card).filter((c) => matches({ ...c, foundTitle: c.show, path: c.file }, q));
     const vk = store.data.vk.filter((v) => matches({ title: v.title, path: '' }, q)).map(vkCard);
     let films = [];
     let offline = false;
@@ -244,11 +258,42 @@ const routes = {
       subs: [...info.subs.map((s) => ({ id: `e${s.index}`, label: s.label, lang: s.lang })), ...sidecars],
     };
   },
+  // Правка карточки: общая для всех серий и копий с тем же названием.
+  'POST /api/local/edit': async (req) => {
+    requireLocal(req);
+    const { id, reset, film, title, year, section, genre } = await readJson(req);
+    const key = lookupKey(getItem(id));
+    if (reset) delete meta.data.edits[key];
+    else {
+      const edit = { ...meta.data.edits[key] };
+      if (film === false) edit.film = false;
+      if (/^Q\d+$/.test(film || '')) {
+        const { facts, ...found } = await catalog.details(film) || {};
+        if (!found.id) throw new HttpError(404, 'Фильм не найден');
+        edit.film = found;
+        for (const field of ['title', 'year', 'section', 'genres']) delete edit[field];
+      }
+      if (typeof title === 'string' && title.trim()) edit.title = title.trim().slice(0, 200);
+      if (Number(year) > 1880 && Number(year) < 2100) edit.year = Number(year);
+      if (['films', 'series', 'cartoons'].includes(section)) edit.section = section;
+      if (Object.hasOwn(catalog.GENRES, genre || '')) edit.genres = [genre];
+      meta.data.edits[key] = edit;
+    }
+    await meta.save();
+    return { ok: true };
+  },
+  'POST /api/lan': async (req) => {
+    requireLocal(req);
+    store.data.lan = (await readJson(req)).on === true;
+    await store.save();
+    await applyLan();
+    return lanInfo();
+  },
   'GET /api/seek': async (req, url) => {
     const item = getItem(url.searchParams.get('id'));
     const t = Math.max(0, Number(url.searchParams.get('t')) || 0);
     const info = await getProbe(item);
-    if (!info || !media.canCopy(info, url.searchParams.get('hevc') === '1')) return { start: t };
+    if (!info || url.searchParams.get('height') > 0 || !media.canCopy(info, url.searchParams.get('hevc') === '1')) return { start: t };
     return { start: await media.keyframeBefore(item.path, info, t) };
   },
   'POST /api/progress': async (req) => {
@@ -308,6 +353,7 @@ async function handleMedia(req, res, url) {
       audio: Number(url.searchParams.get('audio') ?? info.defaultAudio),
       start: Math.max(0, Number(url.searchParams.get('start')) || 0),
       hevc: url.searchParams.get('hevc') === '1',
+      height: [1080, 720, 480].find((x) => x === Number(url.searchParams.get('height'))) || 0,
     }, res);
   }
 
@@ -342,7 +388,62 @@ export function allowedRequest(headers, method) {
   return method !== 'POST' || !headers.origin || headers.origin === `http://${host}`;
 }
 
-const server = http.createServer(async (req, res) => {
+// Доступ с проектора: отдельный порт в домашней сети, по умолчанию выключен.
+// Без кода с экрана компьютера другие устройства ничего не увидят.
+const LAN_PORT = Number(process.env.LAN_PORT) || PORT + 1;
+let lanServer = null;
+let badCodes = [];
+
+function lanInfo() {
+  const addresses = Object.values(os.networkInterfaces()).flat()
+    .filter((n) => n.family === 'IPv4' && !n.internal && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(n.address)).map((n) => `http://${n.address}:${LAN_PORT}`);
+  return { on: Boolean(lanServer), code: lanServer ? store.data.lanCode : null, addresses };
+}
+
+async function applyLan() {
+  if (store.data.lan && !lanServer) {
+    if (!store.data.lanCode) {
+      store.data.lanCode = String(randomInt(100000, 1000000));
+      store.data.lanKey = randomBytes(24).toString('hex');
+      await store.save();
+    }
+    const s = http.createServer(lanHandler);
+    await new Promise((resolve, reject) => { s.once('error', reject); s.listen(LAN_PORT, '0.0.0.0', resolve); });
+    lanServer = s;
+  } else if (!store.data.lan && lanServer) {
+    const s = lanServer;
+    lanServer = null;
+    s.close();
+    s.closeAllConnections();
+  }
+}
+
+async function lanHandler(req, res) {
+  const key = /(?:^|; )luch=(\w+)/.exec(req.headers.cookie || '')?.[1];
+  if (key && key === store.data.lanKey) return handler(req, res);
+  try {
+    if (!allowedRequest(req.headers, req.method)) throw new HttpError(403, 'Запрос отклонён');
+    let note = '';
+    if (req.method === 'POST' && req.url === '/login') {
+      badCodes = badCodes.filter((t) => Date.now() - t < 10 * 60 * 1000);
+      if (badCodes.length >= 10) note = 'Слишком много попыток. Подожди 10 минут.';
+      else if ((await readBody(req)) === `code=${store.data.lanCode}`) {
+        res.writeHead(303, { Location: '/', 'Set-Cookie': `luch=${store.data.lanKey}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000` });
+        return res.end();
+      } else { badCodes.push(Date.now()); note = 'Код не подошёл.'; }
+    }
+    res.writeHead(401, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
+    res.end(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Луч</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:1rem;background:#101316;color:#f4f1ea;font:1.6rem system-ui;text-align:center}
+input,button{font:inherit;padding:.6rem 1rem;border-radius:.4rem;border:0}input{width:9rem;text-align:center}button{background:#f2b843}</style>
+<h1>Луч</h1><p>Введи код с экрана компьютера: раздел «Мои фильмы».</p><p>${note}</p>
+<form method="post" action="/login"><input name="code" inputmode="numeric" maxlength="6" autocomplete="off" autofocus aria-label="Код"> <button>Войти</button></form></html>`);
+  } catch (err) {
+    if (res.headersSent) res.destroy(); else sendJson(res, err.status || 500, { error: err.message });
+  }
+}
+
+async function handler(req, res) {
   try {
     if (!allowedRequest(req.headers, req.method)) throw new HttpError(403, 'Запрос отклонён');
     const url = new URL(req.url, 'http://localhost');
@@ -358,7 +459,9 @@ const server = http.createServer(async (req, res) => {
     if (res.headersSent) return res.destroy();
     sendJson(res, err.status || 500, { error: err.status ? err.message : 'Источник сейчас не отвечает. Попробуй ещё раз.' });
   }
-});
+}
+
+const server = http.createServer(handler);
 
 server.on('error', (err) => {
   console.error(err.code === 'EADDRINUSE' ? `Порт ${PORT} занят. Возможно, сайт уже запущен: http://localhost:${PORT}` : err.message);
@@ -367,5 +470,6 @@ server.on('error', (err) => {
 server.listen(PORT, HOST, () => {
   console.log(`Кинозал открыт: http://localhost:${PORT}`);
   if (!media.hasFfmpeg) console.log('ffmpeg не найден: MKV, выбор озвучки и встроенные субтитры не будут работать. Установка: brew install ffmpeg');
+  applyLan().catch((err) => console.error(`Доступ с проектора не включился: ${err.message}`));
   rescan().then(lookupMeta);
 });

@@ -117,6 +117,7 @@ export function toFilm(entity) {
     originalTitle: label('en') && label('en') !== title ? label('en') : null,
     names: [entity.labels, entity.aliases].flatMap((o) => Object.values(o || {})).flat().map((x) => x.value),
     section: section(entity),
+    genres: Object.keys(GENRES).filter((g) => best(entity, 'P136').some((c) => GENRES[g].includes(value(c).id))),
     year: years.length ? Math.min(...years) : null,
     description: entity.descriptions?.ru?.value || entity.descriptions?.en?.value || '',
     poster: image ? `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(value(image))}?width=500` : null,
@@ -221,11 +222,13 @@ export async function details(id) {
 
 // Подбирает карточку к локальному файлу. Лучше не найти ничего, чем показать чужую обложку.
 export async function identify({ title, year }) {
-  const text = cleanQuery(title);
+  // «Начало (Inception)» и «Начало / Inception»: подойдёт любое из названий.
+  const variants = [title, ...title.split(/\s*[()/|]\s*/)].map((t) => t.trim()).filter(Boolean);
+  const text = cleanQuery(variants[1] || title);
   if (!text) return null;
-  const wanted = normalize(title);
+  const wanted = new Set(variants.map(normalize));
   const films = await find(`${text} ${IS_FILM}`, 10);
-  const film = films.find((f) => f.names.some((n) => normalize(n) === wanted)
+  const film = films.find((f) => f.names.some((n) => wanted.has(normalize(n)))
     && (!year || !f.year || Math.abs(f.year - year) <= 1));
   return film ? pub(film) : null;
 }

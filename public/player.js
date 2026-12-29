@@ -185,10 +185,10 @@ export async function play(source) {
     showWaiting();
     if (streaming) {
       let start = t;
-      if (t > 0) start = (await get(`/api/seek?id=${source.localId}&t=${t}&hevc=${hevc}`).catch(() => ({ start: t }))).start;
+      if (t > 0) start = (await get(`/api/seek?id=${source.localId}&t=${t}&hevc=${hevc}&height=${height}`).catch(() => ({ start: t }))).start;
       if (my !== loadId) return;
       base = start;
-      video.src = `/stream/${source.localId}?audio=${audio}&start=${start}&hevc=${hevc}`;
+      video.src = `/stream/${source.localId}?audio=${audio}&start=${start}&hevc=${hevc}&height=${height}`;
     } else {
       base = 0;
       const src = local ? `/media/${source.localId}` : source.files[file].url;
@@ -255,7 +255,9 @@ export async function play(source) {
     return el;
   }
 
+  let height = 0; // 0: как в файле
   let quality = null;
+  const needStream = () => !info.direct || audio !== info.defaultAudio || height > 0;
   async function setSubs(id) {
     cues = [];
     draw();
@@ -302,12 +304,20 @@ export async function play(source) {
           audio = Number(v);
           const t = now();
           // Браузер сам дорожки не переключает, поэтому любую, кроме основной, отдаёт ffmpeg.
-          streaming = !info.direct || audio !== info.defaultAudio;
+          streaming = needStream();
           load(t);
         });
       }
       if (info.subs.length) select('Субтитры', [{ id: '', label: 'Выключены' }, ...info.subs], '', setSubs);
-      if (info.height) options.append(h('span', { class: 'muted' }, `${info.width}×${info.height}`));
+      const lower = info.hasFfmpeg ? [1080, 720, 480].filter((x) => x < info.height) : [];
+      if (lower.length) {
+        select('Качество', [{ id: 0, label: `${info.height}p, как в файле` }, ...lower.map((x) => ({ id: x, label: `${x}p` }))], 0, (v) => {
+          const t = now();
+          height = Number(v);
+          streaming = needStream();
+          load(t);
+        });
+      }
     } else if (source.files.length > 1) {
       quality = select('Качество', source.files.map((f, i) => ({ id: i, label: f.label })), file, (v) => { const t = now(); chosenByHand = true; file = Number(v); load(t); });
     }

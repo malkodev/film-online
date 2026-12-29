@@ -122,3 +122,10 @@ button:hover, .button:hover { border-color: var(--muted); }
 .cover img.ready { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .reel, .ray, .dust { animation: none; } .cover img { transition: none; } }
 .hud .primary { background: var(--beam); color: var(--ink); }
+
+.chips.tight { margin: .6rem 0; }
+.edit { margin-top: 1.6rem; }
+.edit summary { cursor: pointer; padding: .4rem 0; color: var(--muted); }
+.edit form { margin-top: .8rem; }
+.row input.short { flex: 0 0 6rem; }
+.code { font-size: 1.8rem; letter-spacing: .15em; font-variant-numeric: tabular-nums; }

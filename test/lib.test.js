@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTitle, matches } from '../lib/library.js';
+import { parseTitle, parsePath, sectionFromPath, matches } from '../lib/library.js';
 import { parseVk, vkSearchUrl } from '../public/shared/vk.js';
 import { toFilm, pickArchiveFiles, cleanQuery, pickStart } from '../public/shared/catalog.js';
 import { describe, decodeText } from '../lib/media.js';
@@ -70,4 +70,15 @@ test('когда нужен ffmpeg', () => {
 test('субтитры: SRT и кодировка Windows-1251', () => {
   assert.equal(decodeText(Buffer.from([0xcf, 0xf0, 0xe8])), 'При');
   assert.deepEqual(parseCues('1\r\n00:01:02,500 --> 00:01:04,000\r\n<i>Привет</i>\r\nмир\r\n'), [{ start: 62.5, end: 64, text: 'Привет\nмир' }]);
+});
+
+test('сезоны из папок и русских имён', () => {
+  const t = (f) => { const { title, episode } = parsePath(f); return [title, episode && `${episode.season}/${episode.number}`]; };
+  assert.deepEqual(t('/x/Метод/Сезон 1/03. Название.mkv'), ['Метод', '1/3']);
+  assert.deepEqual(t('/x/Метод (2015)/2 сезон/Серия 12.mp4'), ['Метод', '2/12']);
+  assert.deepEqual(t('/x/Метод 1 сезон 4 серия.mp4'), ['Метод', '1/4']);
+  assert.deepEqual(t('/x/Метод/Season 2/Метод.S02E05.mkv'), ['Метод', '2/5']);
+  assert.deepEqual(t('/x/Фильмы/Брат.mkv'), ['Брат', null]);
+  assert.equal(sectionFromPath('/Мультфильмы/Ну погоди.mp4'), 'cartoons');
+  assert.equal(sectionFromPath('/Брат.mp4'), null);
 });
