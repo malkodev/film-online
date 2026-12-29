@@ -1,3 +1,4 @@
+import { rezkaPage } from './rezka.js';
 import { h, get, post, ONLINE, loader, toast, clock, moveFocus } from './util.js';
 import { pickStart } from './shared/catalog.js';
 import { parseVk } from './shared/vk.js';
@@ -375,6 +376,7 @@ function route() {
   if (a === 's' && SECTIONS[b]) return () => sectionPage(b, new URLSearchParams(query));
   if (a === 'my') return () => myPage(new URLSearchParams(query));
   if (a === 'vk') return vkPage;
+  if (a === 'rezka' && b) return () => rezkaPage(form.q.value = decodeURIComponent(b));
   if (a === 'search' && b) return () => searchPage(decodeURIComponent(b));
   if (a === 'film' && b) return async () => filmPage(await get(`/api/film?id=${encodeURIComponent(b)}`));
   if (a === 'file' && b) {
@@ -408,7 +410,11 @@ async function render() {
 form.addEventListener('submit', (e) => {
   e.preventDefault();
   const q = form.q.value.trim();
-  if (q) location.hash = `#/search/${encodeURIComponent(q)}`;
+  if (!q) return form.q.focus();
+  const source = e.submitter?.value === 'rezka' ? 'rezka' : 'search';
+  const hash = `#/${source}/${encodeURIComponent(q)}`;
+  if (hash === location.hash) render();
+  else location.hash = hash;
 });
 addEventListener('hashchange', async () => {
   await render();

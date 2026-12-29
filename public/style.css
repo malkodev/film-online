@@ -129,3 +129,13 @@ button:hover, .button:hover { border-color: var(--muted); }
 .edit form { margin-top: .8rem; }
 .row input.short { flex: 0 0 6rem; }
 .code { font-size: 1.8rem; letter-spacing: .15em; font-variant-numeric: tabular-nums; }
+
+.search button[value="rezka"] { margin-left: .4rem; border-radius: .4rem; color: var(--beam); background: var(--panel); }
+.rezka-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
+.rezka-results a { display: grid; gap: .4rem; padding: 1rem; background: var(--panel); border-radius: .6rem; text-decoration: none; overflow-wrap: anywhere; }
+.rezka-results a:hover { color: var(--beam); }
+@media (max-width: 520px) {
+  .search { flex-wrap: wrap; gap: .4rem; }
+  .search input { flex-basis: 100%; }
+  .search button, .search button[value="rezka"] { flex: 1; margin: 0; border-radius: .4rem; }
+}
