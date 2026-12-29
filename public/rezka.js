@@ -1,3 +1,4 @@
+import { webWatch } from './web-watch.js';
 import { h, get, ONLINE, toast } from './util.js';
 import { rezkaUrl, fetchRezka, parseRezka, filmUrl, key, matchFilms, fromLink } from './shared/rezka.js';
 
@@ -40,7 +41,7 @@ function cards(items, changed) {
       changed?.();
     } }, marked.has(id) ? 'Убрать' : 'Сохранить');
     grid.append(h('article', {}, h('strong', {}, film.title), h('span', { class: 'muted' }, film.meta),
-      h('div', { class: 'row' }, external(film.href, '▶ Смотреть ↗'), button)));
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => webWatch(film) }, '▶ В Луче'), h('a', { class: 'button', href: film.href, target: '_blank', rel: 'noopener noreferrer' }, 'HDRezka ↗'), button)));
   }
   return grid;
 }

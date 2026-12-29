@@ -1,3 +1,4 @@
+import { stopTab } from './shared/web-source.js';
 // Полноэкранный плеер. Файлы, которые браузер не умеет играть сам, сервер отдаёт потоком через ffmpeg:
 // такой поток начинается с нужного места, поэтому реальное время = base + video.currentTime.
 import { pickStart } from './shared/catalog.js';
@@ -326,4 +327,52 @@ export async function play(source) {
   } catch (err) {
     if (alive) fail(err.message);
   }
+}
+
+// Показываем только изображение выбранной вкладки. Аудио остаётся у источника.
+export function showTab(stream, title) {
+  const video = h('video', { muted: true, playsinline: true, autoplay: true });
+  const track = stream.getVideoTracks()[0];
+  let timer;
+  const finish = () => { if (video.srcObject === stream) closePlayer(); };
+  const keydown = e => {
+    if (['Escape', 'Backspace', 'BrowserBack', 'GoBack'].includes(e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      finish();
+    }
+  };
+  const wake = () => {
+    root.classList.remove('idle');
+    clearTimeout(timer);
+    timer = setTimeout(() => root.classList.add('idle'), 3500);
+  };
+  open(() => {
+    clearTimeout(timer);
+    root.onmousemove = null;
+    root.removeEventListener('pointerdown', wake);
+    document.removeEventListener('keydown', keydown, true);
+    removeEventListener('pagehide', finish);
+    removeEventListener('hashchange', finish);
+    track.removeEventListener('ended', finish);
+    video.srcObject = null;
+    stopTab(stream);
+  });
+  video.srcObject = stream;
+  track.addEventListener('ended', finish);
+  addEventListener('pagehide', finish);
+  addEventListener('hashchange', finish);
+  document.addEventListener('keydown', keydown, true);
+  root.onmousemove = wake;
+  root.addEventListener('pointerdown', wake);
+  const back = h('button', { onclick: finish }, 'Завершить показ');
+  const full = h('button', { onclick: () => root.requestFullscreen?.().catch(() => toast('Полный экран недоступен')) }, 'На весь экран');
+  root.append(video, h('div', { class: 'hud head', onfocusin: wake }, back, full, h('span', {}, title)));
+  back.focus();
+  wake();
+  video.play().catch(() => {
+    if (video.srcObject !== stream) return;
+    finish();
+    toast('Браузер не смог показать вкладку.');
+  });
 }
