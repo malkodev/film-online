@@ -11,18 +11,18 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 
-export async function get(url) {
-  const res = await fetch(url);
+// На GitHub Pages сервера нет: сборка ставит режим online, и на те же запросы отвечает online.js.
+export const ONLINE = globalThis.document?.documentElement.dataset.mode === 'online';
+
+async function call(url, body) {
+  if (ONLINE) return (await import('./online.js')).handle(url, body);
+  const res = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error);
   return data;
 }
-export async function post(url, body = {}) {
-  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error);
-  return data;
-}
+export const get = (url) => call(url);
+export const post = (url, body = {}) => call(url, body);
 
 let timer;
 export function toast(text) {

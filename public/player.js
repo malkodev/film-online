@@ -1,6 +1,6 @@
 // Полноэкранный плеер. Файлы, которые браузер не умеет играть сам, сервер отдаёт потоком через ffmpeg:
 // такой поток начинается с нужного места, поэтому реальное время = base + video.currentTime.
-import { h, get, clock, toast, parseCues, moveFocus } from './util.js';
+import { h, get, post, ONLINE, clock, toast, parseCues, moveFocus } from './util.js';
 
 const root = document.getElementById('player');
 let close = null;
@@ -90,9 +90,9 @@ export async function play(source) {
   function save(beacon) {
     const d = duration();
     if (!source.key || !d || !video.readyState || pending !== null) return;
-    const body = JSON.stringify({ key: source.key, time: Math.min(now(), d), duration: d, film: source.film });
-    if (beacon) navigator.sendBeacon('/api/progress', body);
-    else fetch('/api/progress', { method: 'POST', body }).catch(() => {});
+    const body = { key: source.key, time: Math.min(now(), d), duration: d, film: source.film };
+    if (beacon && !ONLINE) navigator.sendBeacon('/api/progress', JSON.stringify(body));
+    else post('/api/progress', body).catch(() => {});
   }
   const saver = setInterval(() => { if (!video.paused) save(); }, 10000);
   const onHide = () => save(true);

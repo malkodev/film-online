@@ -1,4 +1,4 @@
-import { h, get, post, toast, clock, moveFocus } from './util.js';
+import { h, get, post, ONLINE, toast, clock, moveFocus } from './util.js';
 import { play, playVk, isOpen } from './player.js';
 
 const view = document.getElementById('view');
@@ -70,6 +70,19 @@ async function playFree(film) {
 const loading = () => h('p', { class: 'muted' }, 'Загружаю…');
 const failed = (err) => h('div', { class: 'empty' }, h('p', {}, err.message), h('button', { onclick: () => render() }, 'Попробовать ещё раз'));
 
+// В онлайн-версии папок нет, но один файл с устройства браузер открыть может.
+function filePicker() {
+  const input = h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: () => {
+    const file = input.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    play({ title: file.name, files: [{ url, label: 'Файл' }] });
+    addEventListener('player-closed', () => URL.revokeObjectURL(url), { once: true });
+  } });
+  return h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => input.click() }, 'Открыть видео с устройства'), input,
+    h('span', { class: 'muted' }, 'Файл никуда не загружается. MKV и выбор озвучки работают только в версии для компьютера.'));
+}
+
 async function home() {
   const data = await get('/api/home');
   const slot = h('div', {}, loading());
@@ -79,7 +92,7 @@ async function home() {
   const local = groupShows(data.local);
   return [
     ...shelf('Продолжить просмотр', data.watching, { resume: true }),
-    ...(local.length ? shelf('Мои файлы', local.slice(0, 12))
+    ...(ONLINE ? [] : local.length ? shelf('Мои файлы', local.slice(0, 12))
       : [h('h2', {}, 'Мои файлы'), h('p', {}, 'Пока не нашлось ни одного видео. Укажи папку, где лежат фильмы.'), h('a', { class: 'button', href: '#/my' }, 'Выбрать папку')]),
     ...shelf('Из VK Видео', data.vk.slice(0, 12)),
     slot,
@@ -188,6 +201,7 @@ async function filmPage(film) {
 }
 
 async function myPage() {
+  if (ONLINE) return [h('h1', {}, 'Мой файл'), filePicker()];
   const data = await get('/api/home');
   const input = h('input', { type: 'text', placeholder: '/Volumes/Диск/Фильмы', 'aria-label': 'Путь к папке' });
   const change = (url, body) => async (e) => {
@@ -281,4 +295,5 @@ document.addEventListener('keydown', (e) => {
     form.q.select();
   }
 });
+if (ONLINE) document.querySelector('.sections a[href="#/my"]').textContent = 'Мой файл';
 render();

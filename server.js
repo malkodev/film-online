@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { openStore } from './lib/store.js';
 import { scan, matches } from './lib/library.js';
 import * as media from './lib/media.js';
-import * as catalog from './lib/catalog.js';
-import { parseVk, vkSearchUrl } from './lib/vk.js';
+import { diskCache } from './lib/cache.js';
+import * as catalog from './public/shared/catalog.js';
+import { parseVk, vkSearchUrl } from './public/shared/vk.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -23,7 +24,8 @@ const MIME = {
   '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/mp4', '.webm': 'video/webm', '.mkv': 'video/x-matroska',
 };
 
-catalog.useCache(path.join(DATA, 'cache'));
+catalog.useCache(diskCache(path.join(DATA, 'cache')));
+catalog.useFetchOptions({ headers: { 'User-Agent': 'LocalFilmPlayer/1.0 (personal local app)' } });
 const store = await openStore(path.join(DATA, 'state.json'), { folders: [path.join(os.homedir(), 'Movies')], progress: {}, vk: [] });
 const meta = await openStore(path.join(DATA, 'films.json'), { films: {} });
 

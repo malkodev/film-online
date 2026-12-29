@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTitle, matches } from '../lib/library.js';
-import { parseVk, vkSearchUrl } from '../lib/vk.js';
-import { toFilm, pickArchiveFiles, cleanQuery } from '../lib/catalog.js';
+import { parseVk, vkSearchUrl } from '../public/shared/vk.js';
+import { toFilm, pickArchiveFiles, cleanQuery } from '../public/shared/catalog.js';
 import { describe, decodeText } from '../lib/media.js';
 import { parseCues } from '../public/util.js';
 

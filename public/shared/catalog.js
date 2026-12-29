@@ -1,9 +1,7 @@
 // Каталог фильмов. Названия и описания берём из Викиданных и Википедии,
 // само видео только у фильмов, отмеченных в Викиданных как общественное достояние.
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { createHash } from 'node:crypto';
-import { normalize } from './library.js';
+// Модуль общий: на компьютере его использует сервер, на GitHub Pages сам браузер.
+import { normalize } from './text.js';
 
 const WD = 'https://www.wikidata.org/w/api.php';
 const COMMONS = 'https://commons.wikimedia.org/w/api.php';
@@ -37,13 +35,13 @@ export const GENRES = {
 };
 export const PAGE_SIZE = 20;
 const FREE = `haswbstatement:P6216=${PUBLIC_DOMAIN} haswbstatement:P724|P10`;
-const DAY = 24 * 60 * 60 * 1000;
-
-const agent = { 'User-Agent': 'LocalFilmPlayer/1.0 (personal local app)' };
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-let cacheDir = null;
-export const useCache = (dir) => { cacheDir = dir; };
+// Хранилище ответов подключает тот, кто запускает: файлы на диске или память браузера.
+let cache = { get: async () => null, set: async () => {} };
+export const useCache = (c) => { cache = c; };
+let options = {};
+export const useFetchOptions = (o) => { options = o; };
 const running = new Map();
 const pausedUntil = new Map();
 
@@ -53,7 +51,7 @@ async function request(url) {
     const left = (pausedUntil.get(host) || 0) - Date.now();
     if (left > 5000) throw new Error(`${host}: слишком много запросов, пауза ещё ${Math.ceil(left / 1000)} с`);
     if (left > 0) await wait(left);
-    const res = await fetch(url, { headers: agent, signal: AbortSignal.timeout(12000) });
+    const res = await fetch(url, { ...options, signal: AbortSignal.timeout(12000) });
     if (res.status === 429 || res.status === 503) {
       // Сайт просит подождать. После трёх отказов подряд не трогаем его минуту.
       const asked = (Number(res.headers.get('retry-after')) || 1) * 1000;
@@ -67,23 +65,14 @@ async function request(url) {
   }
 }
 
-// У Википедии есть лимит запросов в час, поэтому ответы храним на диске,
+// У Википедии есть лимит запросов в час, поэтому ответы храним,
 // а если сеть или сайт недоступны, показываем сохранённое.
 async function cached(url) {
-  const file = cacheDir && path.join(cacheDir, `${createHash('sha1').update(url).digest('hex')}.json`);
-  const read = async () => {
-    const stat = await fs.stat(file);
-    return { fresh: Date.now() - stat.mtimeMs < 7 * DAY, data: JSON.parse(await fs.readFile(file, 'utf8')) };
-  };
-  const saved = file && await read().catch(() => null);
+  const saved = await cache.get(url).catch(() => null);
   if (saved?.fresh) return saved.data;
   try {
     const data = await request(url);
-    if (file) {
-      await fs.mkdir(cacheDir, { recursive: true });
-      await fs.writeFile(`${file}.tmp`, JSON.stringify(data));
-      await fs.rename(`${file}.tmp`, file);
-    }
+    await cache.set(url, data).catch((err) => console.error(err.message));
     return data;
   } catch (err) {
     if (saved) return saved.data;
@@ -96,7 +85,8 @@ function getJson(url) {
   return running.get(url);
 }
 
-const api = (base, params) => getJson(`${base}?${new URLSearchParams({ format: 'json', formatversion: '2', ...params })}`);
+// origin=* разрешает анонимные запросы из браузера, серверу он не мешает.
+const api = (base, params) => getJson(`${base}?${new URLSearchParams({ format: 'json', formatversion: '2', origin: '*', ...params })}`);
 
 const best = (entity, prop) => {
   const list = (entity.claims?.[prop] || []).filter((c) => c.rank !== 'deprecated' && c.mainsnak?.snaktype === 'value');
