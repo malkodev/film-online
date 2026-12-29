@@ -12,6 +12,8 @@ const SERIES_TYPES = ['Q5398426', 'Q1259759'];
 const CARTOON_TYPES = ['Q202866', 'Q29168811', 'Q17517379', 'Q581714'];
 const isA = (types) => `haswbstatement:${types.map((q) => `P31=${q}`).join('|')}`;
 const IS_FILM = isA([...FILM_TYPES, ...SERIES_TYPES, ...CARTOON_TYPES]);
+// Порнофильмы тоже бывают общественным достоянием, в каталоге им не место.
+const NOT_ADULT = '-haswbstatement:P136=Q185529';
 const SECTIONS = {
   films: `${isA(FILM_TYPES)} -${isA(CARTOON_TYPES)}`,
   series: `${isA(SERIES_TYPES)} -${isA(CARTOON_TYPES)}`,
@@ -19,7 +21,7 @@ const SECTIONS = {
 };
 // У сериалов в Викиданных часто свои жанры, поэтому на один жанр приходится несколько объектов.
 export const GENRES = {
-  comedy: ['Комедии', 'Q157443'],
+  comedy: ['Комедии', 'Q157443', 'Q859369', 'Q860626', 'Q118612349'],
   drama: ['Драмы', 'Q130232', 'Q1366112'],
   action: ['Боевики', 'Q188473'],
   scifi: ['Фантастика', 'Q471839'],
@@ -28,7 +30,7 @@ export const GENRES = {
   thriller: ['Триллеры', 'Q2484376'],
   crime: ['Криминал', 'Q959790', 'Q9335577'],
   horror: ['Ужасы', 'Q200092'],
-  romance: ['Мелодрамы', 'Q1054574'],
+  romance: ['Мелодрамы', 'Q1054574', 'Q860626', 'Q118612349'],
   war: ['Военные', 'Q369747'],
   western: ['Вестерны', 'Q172980'],
   musical: ['Мюзиклы', 'Q842256'],
@@ -133,7 +135,7 @@ async function addPages(films, lang) {
   const data = await api(`https://${lang}.wikipedia.org/w/api.php`, {
     action: 'query', titles: group.map((f) => f.wiki[lang]).join('|'),
     prop: 'pageimages|extracts|info', inprop: 'url', piprop: 'thumbnail', pithumbsize: '500', pilicense: 'any', pilimit: '50',
-    exintro: '1', explaintext: '1', exlimit: '20',
+    exintro: '1', explaintext: '1', exlimit: '20', // описания остальных подгрузит страница фильма
   });
   const pages = new Map((data.query?.pages || []).map((p) => [p.title, p]));
   for (const f of group) {
@@ -160,7 +162,7 @@ async function loadFilms(ids) {
 }
 
 async function findIds(query, { limit, offset = 0, sort }) {
-  const params = { action: 'query', list: 'search', srsearch: query, srlimit: String(limit), sroffset: String(offset), srprop: '' };
+  const params = { action: 'query', list: 'search', srsearch: `${query} ${NOT_ADULT}`, srlimit: String(limit), sroffset: String(offset), srprop: '' };
   if (sort) params.srsort = sort;
   const found = await api(WD, params);
   return { ids: (found.query?.search || []).map((s) => s.title), more: Boolean(found.continue) };
@@ -168,6 +170,8 @@ async function findIds(query, { limit, offset = 0, sort }) {
 
 const find = async (query, limit, sort) => loadFilms((await findIds(query, { limit, sort })).ids);
 
+// Запрос находит и фильмы, у которых в архиве только трейлер, поэтому проверяем ещё раз.
+const playable = (f) => f.archive.length + f.commons.length > 0;
 const pub = ({ names, wiki, entity, ...film }) => film;
 export const cleanQuery = (q) => q.replace(/[^\p{L}\p{N}\s'-]+/gu, ' ').replace(/(^|\s)-+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
 
@@ -182,11 +186,11 @@ export async function search(q) {
 
 export async function classics() {
   const [russian, world] = await Promise.all([
-    find(`haswbstatement:P31=Q11424 ${FREE} haswbstatement:P364=Q7737`, 20, 'incoming_links_desc'),
-    find(`haswbstatement:P31=Q11424 ${FREE}`, 20, 'incoming_links_desc'),
+    find(`haswbstatement:P31=Q11424 ${FREE} haswbstatement:P364=Q7737`, 30, 'incoming_links_desc'),
+    find(`haswbstatement:P31=Q11424 ${FREE}`, 30, 'incoming_links_desc'),
   ]);
   const seen = new Set(russian.map((f) => f.id));
-  return { russian: russian.map(pub), world: world.filter((f) => !seen.has(f.id)).map(pub) };
+  return { russian: russian.filter(playable).map(pub), world: world.filter((f) => playable(f) && !seen.has(f.id)).map(pub) };
 }
 
 export async function browse({ section, genre, free, page = 0 }) {
@@ -195,7 +199,8 @@ export async function browse({ section, genre, free, page = 0 }) {
   if (GENRES[genre]) query += ` haswbstatement:${GENRES[genre].slice(1).map((q) => `P136=${q}`).join('|')}`;
   if (free) query += ` ${FREE}`;
   const { ids, more } = await findIds(query, { limit: PAGE_SIZE, offset: page * PAGE_SIZE, sort: 'incoming_links_desc' });
-  return { films: (await loadFilms(ids)).map(pub), more };
+  const films = await loadFilms(ids);
+  return { films: (free ? films.filter(playable) : films).map(pub), more };
 }
 
 export async function details(id) {
@@ -238,6 +243,7 @@ export function pickArchiveFiles(id, meta) {
       height: Number(f.height) || 0, duration: seconds(f.length), h264: /h\.264/i.test(f.format), size: Number(f.size) || 0,
     }))
     .sort((a, b) => b.height - a.height || b.h264 - a.h264 || b.size - a.size)
+    .filter((f, i, all) => !f.height || all.findIndex((x) => x.height === f.height) === i)
     .map((f, i) => ({
       url: f.url, duration: f.duration, rate: f.duration ? (f.size * 8) / f.duration : 0,
       label: [f.height ? `${f.height}p` : `Вариант ${i + 1}`, f.size && `${Math.round(f.size / 1e6)} МБ`].filter(Boolean).join(' · '),
