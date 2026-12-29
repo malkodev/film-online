@@ -150,3 +150,12 @@ button:hover, .button:hover { border-color: var(--muted); }
 .web-watch strong { overflow-wrap: anywhere; }
 .web-watch [role=status] { color: var(--beam); margin: 0; }
 .web-watch .row input[type=text] { min-width: 0; width: 100%; }
+
+.grid.videos { grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); }
+.cover.wide { aspect-ratio: 16/9; }
+.length { position: absolute; right: .5rem; bottom: .5rem; padding: .1rem .45rem; border-radius: .3rem; background: #000c; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.video .row { margin: .6rem 0 0; }
+.video .row button { padding: .35rem .8rem; }
+.steps { padding-left: 1.4rem; max-width: 62ch; } .steps li { margin-bottom: .5rem; overflow-wrap: anywhere; }
+.row input[type=search], .row input[type=password] { flex: 1 1 18rem; max-width: 40rem; min-width: 0; }
+input[type=password] { padding: .6rem .9rem; background: var(--panel); border: 1px solid var(--line); border-radius: .4rem; }

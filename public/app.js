@@ -1,5 +1,6 @@
 import { rezkaPage, rezkaMatches } from './rezka.js';
 import { h, get, post, ONLINE, loader, copyText, toast, clock, moveFocus } from './util.js';
+import { youtubePageView } from './youtube.js';
 import { pickStart } from './shared/catalog.js';
 import { parseVk, vkPageUrl } from './shared/vk.js';
 import { play, playVk, isOpen } from './player.js';
@@ -190,7 +191,7 @@ async function searchPage(q) {
   const films = data.films.filter((f) => !have.has(f.id));
   return [
     h('h1', {}, `Поиск: ${q}`),
-    h('section', { class: 'watch' }, h('div', { class: 'row' }, vkSearchLink(data.vkSearch, { title: q })), vkPanel({ title: q })),
+    h('section', { class: 'watch' }, h('div', { class: 'row' }, vkSearchLink(data.vkSearch, { title: q }), h('a', { class: 'button', href: `#/yt/${encodeURIComponent(q)}` }, 'Искать на YouTube')), vkPanel({ title: q })),
     rezkaMatches(q),
     ...shelf('У тебя', own),
     ...shelf('Каталог', films),
@@ -311,7 +312,7 @@ async function filmPage(film) {
   if (isFree(film)) box.push(h('div', { class: 'row' }, h('button', { class: single.length ? null : 'primary', onclick: () => playFree(isFile ? { ...film, id: film.filmId, progress: film.filmProgress } : film) }, label({ progress: isFile ? film.filmProgress : film.progress }, '▶ Смотреть')), h('span', { class: 'muted' }, 'Бесплатно из открытого архива')));
   for (const v of film.vk) box.push(h('div', { class: 'row' }, h('button', { class: box.length ? null : 'primary', onclick: () => playVk(v) }, '▶ Смотреть в плеере VK'), copyVk(v), h('button', { onclick: async () => { await post('/api/vk/remove', { id: v.id }); render(); } }, 'Убрать')));
   const found = box.length > 0;
-  box.push(h('div', { class: 'row' }, vkSearchLink(film.vkSearch, film, !found), h('a', { class: 'button', href: '#/rezka/' + encodeURIComponent(film.title) }, 'Искать на HDRezka')), vkPanel(film));
+  box.push(h('div', { class: 'row' }, vkSearchLink(film.vkSearch, film, !found), h('a', { class: 'button', href: `#/yt/${encodeURIComponent([film.title, film.year].filter(Boolean).join(' '))}` }, 'Искать на YouTube'), h('a', { class: 'button', href: '#/rezka/' + encodeURIComponent(film.title) }, 'Искать на HDRezka')), vkPanel(film));
 
   return [h('article', { class: 'film' }, cover({ ...film, progress: null }), h('div', {},
     h('h1', {}, film.title),
@@ -388,7 +389,16 @@ function route() {
   const [, a, b] = path.split('/');
   if (a === 's' && SECTIONS[b]) return () => sectionPage(b, new URLSearchParams(query));
   if (a === 'my') return () => myPage(new URLSearchParams(query));
+  // Ссылка вида #/vk/-123_456?title=… сохраняет видео в этом браузере.
+  if (a === 'vk' && /^-?\d+_\d+$/.test(b || '')) return async () => {
+    const { vk } = await get('/api/home');
+    if (!vk.some((v) => v.id === b)) await post('/api/vk', { link: vkPageUrl(b), title: new URLSearchParams(query).get('title') });
+    history.replaceState(null, '', '#/vk');
+    toast('Видео сохранено');
+    return vkPage();
+  };
   if (a === 'vk') return vkPage;
+  if (a === 'yt') return () => youtubePageView(decodeURIComponent(b || ''), new URLSearchParams(query), render);
   if (a === 'rezka') return () => {
     form.q.value = decodeURIComponent(b || '');
     return rezkaPage(form.q.value);
@@ -411,7 +421,8 @@ function route() {
 async function render() {
   const my = ++renderId;
   if (warm && !location.hash.endsWith(warm.id)) cool();
-  const section = location.hash.slice(1).split('?')[0].split('/').slice(0, 3).join('/');
+  const parts = location.hash.slice(1).split('?')[0].split('/');
+  const section = parts.slice(0, ['yt', 'vk'].includes(parts[1]) ? 2 : 3).join('/');
   for (const a of document.querySelectorAll('.sections a')) {
     if (a.getAttribute('href') === `#${section}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }

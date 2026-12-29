@@ -2,6 +2,7 @@ import { stopTab } from './shared/web-source.js';
 // Полноэкранный плеер. Файлы, которые браузер не умеет играть сам, сервер отдаёт потоком через ffmpeg:
 // такой поток начинается с нужного места, поэтому реальное время = base + video.currentTime.
 import { pickStart } from './shared/catalog.js';
+import { youtubeEmbed } from './shared/youtube.js';
 import { h, get, post, ONLINE, clock, toast, loader, parseCues, moveFocus } from './util.js';
 
 const root = document.getElementById('player');
@@ -33,8 +34,11 @@ function open(onClose) {
 
 const backButton = () => h('button', { onclick: () => closePlayer() }, '← Назад');
 
-export function playVk(v) {
-  // Пока курсор внутри плеера VK, клавиши получает он сам; эта обработка нужна для кнопки «Назад» и сразу после открытия.
+export const playVk = (v) => playEmbed(v.title, v.embed, 'Открываю плеер VK…');
+export const playYoutube = (v) => playEmbed(v.title, youtubeEmbed(v.id), 'Открываю YouTube…');
+
+function playEmbed(title, src, waiting) {
+  // Пока курсор внутри чужого плеера, клавиши получает он сам; эта обработка нужна для кнопки «Назад» и сразу после открытия.
   const onKey = (e) => {
     if (!['Escape', 'Backspace', 'BrowserBack', 'GoBack'].includes(e.key)) return;
     e.preventDefault();
@@ -45,10 +49,11 @@ export function playVk(v) {
   document.addEventListener('keydown', onKey, true);
   root.classList.add('vk');
   const button = backButton();
-  const wait = h('div', { class: 'wait', role: 'status' }, loader('Открываю плеер VK…'));
+  const wait = h('div', { class: 'wait', role: 'status' }, loader(waiting));
   root.append(
-    h('div', { class: 'hud head' }, button, h('span', {}, v.title)), wait,
-    h('iframe', { onload: () => wait.remove(), src: v.embed, allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', allowfullscreen: true, title: v.title }),
+    h('div', { class: 'hud head' }, button, h('span', {}, title)), wait,
+    h('iframe', { onload: () => wait.remove(), src, referrerpolicy: 'strict-origin-when-cross-origin', // без адреса сайта YouTube не играет
+       allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', allowfullscreen: true, title }),
   );
   button.focus();
 }
