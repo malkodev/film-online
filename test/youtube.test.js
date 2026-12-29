@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseYoutube, seconds, youtubeError } from '../public/shared/youtube.js';
+import fs from 'node:fs';
+import { readFeatured } from '../public/shared/featured.js';
 
 test('ссылки YouTube', () => {
   const id = 'dQw4w9WgXcQ';
@@ -13,4 +15,11 @@ test('длительность и ошибки YouTube', () => {
   assert.equal(seconds('P0D'), 0);
   assert.match(youtubeError({ error: { errors: [{ reason: 'quotaExceeded' }] } }), /закончились/);
   assert.match(youtubeError({ error: { errors: [{ reason: 'badRequest' }], details: [{ reason: 'API_KEY_INVALID' }] } }), /не подошёл/);
+});
+
+test('общее избранное', () => {
+  const rows = [{ link: 'https://vkvideo.ru/video-1_2', title: 'А' }, { link: 'https://youtu.be/dQw4w9WgXcQ', title: 'Б' }, { link: 'https://evil.com/1', title: 'В' }, { link: 'https://youtu.be/dQw4w9WgXcQ' }];
+  assert.deepEqual(readFeatured(rows).map((v) => v.kind), ['vk', 'youtube']);
+  const real = JSON.parse(fs.readFileSync(new URL('../public/featured.json', import.meta.url)));
+  assert.equal(readFeatured(real).length, real.length, 'в featured.json есть неверная запись');
 });

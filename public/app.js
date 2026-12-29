@@ -1,9 +1,10 @@
 import { rezkaPage, rezkaMatches } from './rezka.js';
 import { h, get, post, ONLINE, loader, copyText, toast, clock, moveFocus } from './util.js';
+import { readFeatured } from './shared/featured.js';
 import { youtubePageView } from './youtube.js';
 import { pickStart } from './shared/catalog.js';
 import { parseVk, vkPageUrl } from './shared/vk.js';
-import { play, playVk, isOpen } from './player.js';
+import { play, playVk, playYoutube, isOpen } from './player.js';
 
 const view = document.getElementById('view');
 const form = document.querySelector('.search');
@@ -125,8 +126,21 @@ const SORTS = {
   year: ['По году', (a, b) => (b.year || 0) - (a.year || 0)],
 };
 
+// Общий список лежит в репозитории, поэтому одинаков для всех. Пустой раздел не показываем.
+async function featuredShelf() {
+  const list = await fetch('./featured.json', { cache: 'no-cache' }).then((res) => (res.ok ? res.json() : [])).then(readFeatured).catch(() => []);
+  if (!list.length) return [];
+  return [h('h2', {}, 'Избранное'), h('div', { class: 'grid videos' }, list.map((v) => {
+    const img = v.image && h('img', { src: v.image, alt: '', loading: 'lazy' });
+    if (img) { img.onload = () => img.classList.add('ready'); img.onerror = () => img.remove(); }
+    return h('a', { class: 'card', href: v.page, onclick: (e) => { e.preventDefault(); if (v.kind === 'vk') playVk(v); else playYoutube(v); } },
+      h('div', { class: 'cover wide' }, h('span', { class: 'noimg' }, v.title), img, h('span', { class: 'badge' }, v.kind === 'vk' ? 'VK' : 'YouTube')),
+      h('div', { class: 'name' }, v.title), h('div', { class: 'sub' }, v.note));
+  }))];
+}
+
 async function home() {
-  const data = await get('/api/home');
+  const [data, featured] = await Promise.all([get('/api/home'), featuredShelf()]);
   const slot = h('div', {}, loading('Подбираю классику…'));
   get('/api/classics').then(({ russian, world }) => {
     slot.replaceChildren(...shelf('Наша классика, смотреть сразу', russian), ...shelf('Мировая классика, смотреть сразу', world));
@@ -135,9 +149,10 @@ async function home() {
   const local = groupShows(data.local);
   return [
     ...shelf('Продолжить просмотр', data.watching, { resume: true }),
+    ...featured,
     ...(ONLINE ? [] : local.length ? [shelf('Мои фильмы', [...local].sort(SORTS.added[1]).slice(0, 12)), h('a', { class: 'button more', href: '#/my' }, `Все мои фильмы: ${local.length}`)]
       : [h('h2', {}, 'Мои файлы'), h('p', {}, 'Пока не нашлось ни одного видео. Укажи папку, где лежат фильмы.'), h('a', { class: 'button', href: '#/my' }, 'Выбрать папку')]),
-    ...shelf('Из VK Видео', data.vk.slice(0, 12)),
+    ...shelf('Моё из VK Видео', data.vk.slice(0, 12)),
     slot,
   ];
 }
