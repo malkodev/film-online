@@ -164,3 +164,7 @@ input[type=password] { padding: .6rem .9rem; background: var(--panel); border: 1
 .vk-link .prefix { color: var(--muted); }
 .row .vk-link input[type=text] { flex: 0 1 8.5rem; width: 8.5rem; min-width: 0; padding: .3rem .5rem; }
 @media (max-width: 760px) { .vk-link .prefix:first-child { flex: 0 0 100%; } }
+
+.player.vk.auto .hud { position: absolute; z-index: 2; background: linear-gradient(#000c, #0000); }
+.catcher { display: none; position: absolute; inset: 0; z-index: 1; }
+.player.idle .catcher { display: block; }

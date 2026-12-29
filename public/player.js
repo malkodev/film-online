@@ -34,26 +34,47 @@ function open(onClose) {
 
 const backButton = () => h('button', { onclick: () => closePlayer() }, '← Назад');
 
-export const playVk = (v) => playEmbed(v.title, v.embed, 'Открываю плеер VK…');
+export const playVk = (v) => playEmbed(v.title, v.embed, 'Открываю плеер VK…', true);
 export const playYoutube = (v) => playEmbed(v.title, youtubeEmbed(v.id), 'Открываю YouTube…');
 
-function playEmbed(title, src, waiting) {
+// autoHide: прятать «Назад» и название. Для YouTube выключено: его правила запрещают класть что-либо поверх плеера.
+function playEmbed(title, src, waiting, autoHide = false) {
+  // Страница не видит движений мыши внутри чужого плеера. Поэтому, когда панель спрятана, поверх лежит
+  // прозрачный слой: первое движение или касание возвращает панель, и слой сразу уходит.
+  let timer;
+  let from = null;
+  const wake = () => {
+    if (!autoHide) return;
+    root.classList.remove('idle');
+    clearTimeout(timer);
+    timer = setTimeout(() => { from = null; root.classList.add('idle'); }, 4000);
+  };
+  const catcher = h('div', { class: 'catcher', onclick: wake, onpointermove: (e) => {
+    // Браузер шлёт событие и при неподвижной мыши, когда слой появляется под курсором.
+    from ||= [e.screenX, e.screenY];
+    if (Math.hypot(e.screenX - from[0], e.screenY - from[1]) > 3) wake();
+  } });
   // Пока курсор внутри чужого плеера, клавиши получает он сам; эта обработка нужна для кнопки «Назад» и сразу после открытия.
   const onKey = (e) => {
-    if (!['Escape', 'Backspace', 'BrowserBack', 'GoBack'].includes(e.key)) return;
+    const leave = ['Escape', 'Backspace', 'BrowserBack', 'GoBack'].includes(e.key);
+    const hidden = root.classList.contains('idle');
+    wake();
+    if (!leave && !hidden) return;
     e.preventDefault();
     e.stopPropagation();
-    closePlayer();
+    if (leave) closePlayer();
   };
-  open(() => document.removeEventListener('keydown', onKey, true));
+  open(() => { clearTimeout(timer); document.removeEventListener('keydown', onKey, true); });
   document.addEventListener('keydown', onKey, true);
   root.classList.add('vk');
+  root.classList.toggle('auto', autoHide);
   const button = backButton();
   const wait = h('div', { class: 'wait', role: 'status' }, loader(waiting));
   root.append(
     h('div', { class: 'hud head' }, button, h('span', {}, title)), wait,
-    h('iframe', { onload: () => wait.remove(), src, referrerpolicy: 'strict-origin-when-cross-origin', // без адреса сайта YouTube не играет
+    h('iframe', { onload: () => { wait.remove(); wake(); }, src, referrerpolicy: 'strict-origin-when-cross-origin', // без адреса сайта YouTube не играет
        allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', allowfullscreen: true, title }),
+    ...(autoHide ? [catcher] : []),
   );
   button.focus();
 }
