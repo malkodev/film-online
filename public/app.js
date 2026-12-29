@@ -1,6 +1,7 @@
 import { rezkaPage, rezkaMatches } from './rezka.js';
 import { h, get, post, ONLINE, loader, copyText, toast, clock, moveFocus } from './util.js';
 import { readFeatured } from './shared/featured.js';
+import { watchUpdates } from './update.js';
 import { youtubePageView } from './youtube.js';
 import { pickStart } from './shared/catalog.js';
 import { parseVk, vkPageUrl } from './shared/vk.js';
@@ -508,3 +509,6 @@ document.addEventListener('keydown', (e) => {
 });
 if (ONLINE) document.querySelector('.sections a[href="#/my"]').textContent = 'Мой файл';
 render();
+// Не перезагружаем во время просмотра, набора текста и открытых окон.
+watchUpdates(() => isOpen() || Boolean(document.querySelector('dialog[open]'))
+  || [...document.querySelectorAll('input:not([type=range]):not([type=file])')].some((i) => i === document.activeElement || (i.value && i !== form.q && !i.defaultValue)));

@@ -23,3 +23,8 @@ for (const name of await fs.readdir('dist', { recursive: true })) {
     (_, quote, url) => quote + url + '?v=' + version + quote);
   if (versioned !== source) await fs.writeFile(path, versioned);
 }
+
+// По этому файлу открытый сайт узнаёт, что вышла новая версия (public/update.js).
+await fs.writeFile('dist/version.txt', version);
+const built = await fs.readFile('dist/index.html', 'utf8');
+await fs.writeFile('dist/index.html', built.replace('data-mode="online"', `data-mode="online" data-version="${version}"`));
