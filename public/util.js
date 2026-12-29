@@ -40,8 +40,11 @@ export function loader(text = '') {
 }
 
 let timer;
+let toastBox;
 export function toast(text) {
-  const el = document.getElementById('toast');
+  const el = toastBox ||= document.getElementById('toast');
+  // В полноэкранном режиме видно только то, что лежит внутри плеера.
+  (document.fullscreenElement || document.body).append(el);
   el.textContent = text;
   el.hidden = false;
   clearTimeout(timer);

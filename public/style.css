@@ -166,8 +166,10 @@ input[type=password] { padding: .6rem .9rem; background: var(--panel); border: 1
 @media (max-width: 760px) { .vk-link .prefix:first-child { flex: 0 0 100%; } }
 
 .player.vk.auto .hud { position: absolute; z-index: 2; background: linear-gradient(#000c, #0000); }
-.catcher { display: none; position: absolute; inset: 0; z-index: 1; }
-.player.idle .catcher { display: block; }
+.player.vk.auto .hud { pointer-events: none; }
+.player.vk.auto:not(.idle) .hud > :not(.hud-title) { pointer-events: auto; }
+.corner { display: none; position: absolute; top: 0; left: 0; z-index: 1; width: 3.5rem; height: 3.5rem; padding: 0; background: none; border: 0; opacity: .35; text-shadow: 0 0 4px #000; }
+.player.idle .corner { display: block; }
 
 .hud-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jump { display: flex; gap: .4rem; flex: none; }

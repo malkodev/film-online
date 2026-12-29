@@ -41,10 +41,9 @@ export const playYoutube = (v) => playEmbed(v.title, (t) => youtubeEmbed(v.id) +
 // autoHide: прятать «Назад» и название. Для YouTube выключено: его правила запрещают класть что-либо поверх плеера.
 // srcAt(секунды): адрес плеера, который начинает с этого места.
 function playEmbed(title, srcAt, waiting, autoHide = false) {
-  // Страница не видит движений мыши внутри чужого плеера. Поэтому, когда панель спрятана, поверх лежит
-  // прозрачный слой: первое движение или касание возвращает панель, и слой сразу уходит.
+  // Поверх чужого плеера ничего не лежит: его кнопки, звук и перемотка должны работать с первого касания.
+  // Движений мыши внутри него страница не видит, поэтому спрятанную панель возвращает стрелка в левом верхнем углу.
   let timer;
-  let from = null;
   const minute = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: 'Минута', 'aria-label': 'Перейти на минуту' });
   const wake = () => {
     if (!autoHide) return;
@@ -52,15 +51,10 @@ function playEmbed(title, srcAt, waiting, autoHide = false) {
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (document.activeElement === minute) return wake(); // вписывают минуту
-      from = null;
       root.classList.add('idle');
     }, 4000);
   };
-  const catcher = h('div', { class: 'catcher', onclick: wake, onpointermove: (e) => {
-    // Браузер шлёт событие и при неподвижной мыши, когда слой появляется под курсором.
-    from ||= [e.screenX, e.screenY];
-    if (Math.hypot(e.screenX - from[0], e.screenY - from[1]) > 3) wake();
-  } });
+  const corner = h('button', { class: 'corner', 'aria-label': 'Показать панель', onclick: () => { wake(); button.focus(); }, onpointerenter: (e) => { if (e.pointerType === 'mouse') wake(); } }, '←');
   // Пока курсор внутри чужого плеера, клавиши получает он сам; эта обработка нужна для кнопки «Назад» и сразу после открытия.
   const onKey = (e) => {
     const leave = ['Escape', 'Backspace', 'BrowserBack', 'GoBack'].includes(e.key);
@@ -99,7 +93,7 @@ function playEmbed(title, srcAt, waiting, autoHide = false) {
     button.focus();
     wake();
   } }, minute, h('button', {}, 'Перейти'));
-  root.append(h('div', { class: 'hud head' }, button, h('span', { class: 'hud-title' }, title), jump), ...shown, ...(autoHide ? [catcher] : []));
+  root.append(h('div', { class: 'hud head', onpointermove: wake }, button, h('span', { class: 'hud-title' }, title), jump), ...shown, ...(autoHide ? [corner] : []));
   button.focus();
 }
 
