@@ -238,7 +238,19 @@ export function pickArchiveFiles(id, meta) {
       height: Number(f.height) || 0, duration: seconds(f.length), h264: /h\.264/i.test(f.format), size: Number(f.size) || 0,
     }))
     .sort((a, b) => b.height - a.height || b.h264 - a.h264 || b.size - a.size)
-    .map((f, i) => ({ url: f.url, duration: f.duration, label: f.height ? `${f.height}p` : `Вариант ${i + 1}` }));
+    .map((f, i) => ({
+      url: f.url, duration: f.duration, rate: f.duration ? (f.size * 8) / f.duration : 0,
+      label: [f.height ? `${f.height}p` : `Вариант ${i + 1}`, f.size && `${Math.round(f.size / 1e6)} МБ`].filter(Boolean).join(' · '),
+    }));
+}
+
+// Начинаем с лучшего качества, которое успевает идти потоком на обычной скорости. Выше можно выбрать вручную.
+const EASY_RATE = 2_500_000;
+export function pickStart(files) {
+  const easy = files.findIndex((f) => f.rate && f.rate <= EASY_RATE);
+  if (easy >= 0) return easy;
+  const lightest = files.reduce((a, f, i) => (f.rate && f.rate < (files[a].rate || Infinity) ? i : a), 0);
+  return lightest;
 }
 
 export async function freeSources({ archive = [], commons = [] }) {
@@ -255,7 +267,7 @@ export async function freeSources({ archive = [], commons = [] }) {
       const info = data.query?.pages?.[0]?.videoinfo?.[0];
       const files = (info?.derivatives || []).filter((d) => /webm|mp4/.test(d.type) && d.height)
         .sort((a, b) => b.height - a.height)
-        .map((d) => ({ url: d.src, duration: info.duration || 0, label: `${d.height}p` }));
+        .map((d) => ({ url: d.src, duration: info.duration || 0, rate: Number(d.bandwidth) || 0, label: `${d.height}p` }));
       const unique = files.filter((f, i) => files.findIndex((x) => x.label === f.label) === i);
       if (unique.length) return { files: unique, from: 'Викисклад', page: info.descriptionurl };
     } catch (err) { lastError = err; }

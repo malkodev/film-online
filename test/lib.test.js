@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTitle, matches } from '../lib/library.js';
 import { parseVk, vkSearchUrl } from '../public/shared/vk.js';
-import { toFilm, pickArchiveFiles, cleanQuery } from '../public/shared/catalog.js';
+import { toFilm, pickArchiveFiles, cleanQuery, pickStart } from '../public/shared/catalog.js';
 import { describe, decodeText } from '../lib/media.js';
 import { parseCues } from '../public/util.js';
 
@@ -47,6 +47,10 @@ test('из архива берём MP4 основного фильма, лучш
     { name: 'film.ogv', format: 'Ogg Video', height: '480', length: '3600' },
   ] });
   assert.deepEqual(files.map((f) => f.label), ['480p', '240p']);
+  const rates = (...r) => r.map((rate) => ({ rate: rate * 1e6 }));
+  assert.equal(pickStart(rates(8, 1.5, 0.5)), 1);
+  assert.equal(pickStart(rates(8, 5)), 1);
+  assert.equal(pickStart([{ rate: 0 }]), 0);
   assert.equal(files[0].url, 'https://archive.org/download/a%20b/film%20%231.mp4');
 });
 

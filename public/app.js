@@ -1,4 +1,5 @@
 import { h, get, post, ONLINE, toast, clock, moveFocus } from './util.js';
+import { pickStart } from './shared/catalog.js';
 import { play, playVk, isOpen } from './player.js';
 
 const view = document.getElementById('view');
@@ -56,14 +57,40 @@ function playLocal(c, list = []) {
   });
 }
 
+const resumeAt = (p) => (p && p.time > 30 && p.time < p.duration * 0.95 ? p.time - 3 : 0);
+
+// Пока человек читает страницу фильма, узнаём адрес видео и загружаем его начало.
+let warm = null;
+function cool() {
+  if (warm?.video) { warm.video.removeAttribute('src'); warm.video.load(); }
+  warm = null;
+}
+function warmUp(film) {
+  if (warm?.id === film.id || isOpen()) return;
+  cool();
+  const mine = { id: film.id, sources: post('/api/free', { archive: film.archive, commons: film.commons }) };
+  warm = mine;
+  mine.sources.then(({ files }) => {
+    if (warm !== mine || !files.length || navigator.connection?.saveData) return;
+    const video = h('video', { playsinline: true, preload: 'auto' });
+    video.src = files[pickStart(files)].url;
+    const t = resumeAt(film.progress);
+    if (t) video.addEventListener('loadedmetadata', () => { video.currentTime = t; }, { once: true });
+    mine.video = video;
+  }).catch(() => { if (warm === mine) warm = null; });
+}
+
 async function playFree(film) {
-  toast('Открываю фильм…');
+  const ready = warm?.id === film.id ? warm : null;
+  if (!ready?.video) toast('Открываю фильм…');
   try {
-    const { files } = await post('/api/free', { archive: film.archive, commons: film.commons });
+    const { files } = await (ready?.sources || post('/api/free', { archive: film.archive, commons: film.commons }));
+    const video = ready?.video?.error ? null : ready?.video;
+    if (warm === ready) warm = null; else cool();
     if (!files.length) return toast('В архиве нет версии, которую может играть браузер. Попробуй поискать фильм в VK Видео.');
     document.getElementById('toast').hidden = true;
     const { id, title, originalTitle, year, poster, archive, commons, section, description } = film;
-    play({ title, key: `film:${id}`, files, progress: film.progress, film: { id, title, originalTitle, year, poster, archive, commons, section, description } });
+    play({ title, key: `film:${id}`, files, video, progress: film.progress, film: { id, title, originalTitle, year, poster, archive, commons, section, description } });
   } catch (err) { toast(err.message); }
 }
 
@@ -184,6 +211,7 @@ async function filmPage(film) {
     show(nextUp.episode.season);
     box.push(h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => playLocal(nextUp, eps) }, `▶ ${episodeName(nextUp.episode)}`)), tabs, list);
   }
+  if (isFree(film) && !single.length) warmUp(film);
   if (isFree(film)) box.push(h('div', { class: 'row' }, h('button', { class: single.length ? null : 'primary', onclick: () => playFree(film) }, label(film, '▶ Смотреть')), h('span', { class: 'muted' }, 'Бесплатно из открытого архива')));
   for (const v of film.vk) box.push(h('div', { class: 'row' }, h('button', { class: box.length ? null : 'primary', onclick: () => playVk(v) }, '▶ Смотреть в плеере VK'), h('button', { onclick: async () => { await post('/api/vk/remove', { id: v.id }); render(); } }, 'Убрать')));
   const found = box.length > 0;
@@ -256,6 +284,7 @@ function route() {
 
 async function render() {
   const my = ++renderId;
+  if (warm && !location.hash.endsWith(warm.id)) cool();
   const section = location.hash.slice(1).split('?')[0].split('/').slice(0, 3).join('/');
   for (const a of document.querySelectorAll('.sections a')) {
     if (a.getAttribute('href') === `#${section}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');

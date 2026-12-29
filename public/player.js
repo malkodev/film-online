@@ -1,5 +1,6 @@
 // Полноэкранный плеер. Файлы, которые браузер не умеет играть сам, сервер отдаёт потоком через ffmpeg:
 // такой поток начинается с нужного места, поэтому реальное время = base + video.currentTime.
+import { pickStart } from './shared/catalog.js';
 import { h, get, post, ONLINE, clock, toast, parseCues, moveFocus } from './util.js';
 
 const root = document.getElementById('player');
@@ -52,14 +53,18 @@ export function playVk(v) {
 
 // source: { title, key, film?, progress?, next?, localId } или { title, key, film, files: [{url, label, duration}] }
 export async function play(source) {
-  const video = h('video', { playsinline: true });
+  // Страница фильма могла заранее начать загрузку: тогда берём её же элемент вместе с буфером.
+  const video = source.video || h('video', { playsinline: true });
+  video.preload = 'auto';
   const cueBox = h('div', { class: 'cue' });
   const wait = h('div', { class: 'wait' }, 'Загружаю…');
   const local = Boolean(source.localId);
   let info = null;
   let base = 0;
   let audio = 0;
-  let file = 0;
+  let file = source.files ? pickStart(source.files) : 0;
+  let chosenByHand = false;
+  let slowTimer;
   let streaming = false;
   let cues = [];
   let pending = null;
@@ -105,6 +110,7 @@ export async function play(source) {
     clearInterval(saver);
     clearTimeout(seekTimer);
     clearTimeout(idleTimer);
+    clearInterval(slowTimer);
     removeEventListener('pagehide', onHide);
     document.removeEventListener('keydown', onKey, true);
     video.removeAttribute('src');
@@ -118,6 +124,7 @@ export async function play(source) {
   wake();
 
   function fail(text) {
+    stopWaiting();
     wait.hidden = false;
     wait.replaceChildren(text);
     wake();
@@ -127,16 +134,49 @@ export async function play(source) {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => { if (!video.paused && root.querySelector('select:focus') === null) root.classList.add('idle'); }, 3500);
   }
-  function toggle() { if (video.paused) video.play().catch(() => {}); else video.pause(); wake(); }
+  // iPhone и iPad могут запретить запуск без касания, тогда просим нажать.
+  function start() {
+    video.play().catch((err) => {
+      if (!alive || err.name !== 'NotAllowedError') return;
+      stopWaiting();
+      wait.hidden = false;
+      wait.replaceChildren(h('button', { class: 'primary', onclick: () => { showWaiting(); start(); } }, '▶ Начать просмотр'));
+    });
+  }
+  function stopWaiting() {
+    clearInterval(slowTimer);
+    slowTimer = null;
+    wait.hidden = true;
+  }
+  function showWaiting() {
+    wait.hidden = false;
+    wait.textContent = 'Загружаю…';
+    clearInterval(slowTimer);
+    const since = Date.now();
+    slowTimer = setInterval(() => {
+      const passed = Date.now() - since;
+      if (local || passed < 5000) return;
+      const lighter = source.files.map((f, i) => ({ i, rate: f.rate })).filter((f) => f.rate && f.rate < source.files[file].rate * 0.8).sort((a, b) => b.rate - a.rate)[0];
+      if (lighter && !chosenByHand && passed > 12000 && !video.paused) {
+        const t = now();
+        file = lighter.i;
+        if (quality) quality.value = String(file);
+        toast(`Архив отдаёт медленно, включаю качество полегче: ${source.files[file].label}`);
+        load(t);
+      } else {
+        wait.textContent = lighter ? 'Архив отвечает медленно. Можно выбрать качество полегче.' : 'Архив отвечает медленно, подожди ещё немного…';
+      }
+    }, 1000);
+  }
+  function toggle() { if (video.paused) start(); else video.pause(); wake(); }
   function toggleFull() {
     if (document.fullscreenElement) document.exitFullscreen(); else root.requestFullscreen?.().catch(() => {});
   }
 
   async function load(t, autoplay = true) {
     const my = ++loadId;
-    wait.hidden = false;
-    wait.textContent = 'Загружаю…';
     video.pause();
+    showWaiting();
     if (streaming) {
       let start = t;
       if (t > 0) start = (await get(`/api/seek?id=${source.localId}&t=${t}&hevc=${hevc}`).catch(() => ({ start: t }))).start;
@@ -145,11 +185,14 @@ export async function play(source) {
       video.src = `/stream/${source.localId}?audio=${audio}&start=${start}&hevc=${hevc}`;
     } else {
       base = 0;
-      video.src = local ? `/media/${source.localId}` : source.files[file].url;
-      if (t > 0) video.addEventListener('loadedmetadata', () => { if (my === loadId) video.currentTime = t; }, { once: true });
+      const src = local ? `/media/${source.localId}` : source.files[file].url;
+      if (video.getAttribute('src') !== src) video.src = src;
+      if (video.readyState > 0) { if (Math.abs(video.currentTime - t) > 1) video.currentTime = t; }
+      else if (t > 0) video.addEventListener('loadedmetadata', () => { if (my === loadId) video.currentTime = t; }, { once: true });
     }
     pending = null;
-    if (autoplay) video.play().catch(() => {});
+    if (autoplay) start();
+    else stopWaiting();
   }
 
   // Несколько нажатий подряд складываются в одну перемотку.
@@ -179,9 +222,9 @@ export async function play(source) {
   }
 
   video.ontimeupdate = draw;
-  video.onplaying = () => { wait.hidden = true; playBtn.textContent = 'Пауза'; wake(); };
-  video.onwaiting = () => { wait.hidden = false; wait.textContent = 'Загружаю…'; };
-  video.oncanplay = () => { wait.hidden = true; };
+  video.onplaying = () => { stopWaiting(); playBtn.textContent = 'Пауза'; wake(); };
+  video.onwaiting = () => { if (!slowTimer) showWaiting(); };
+  video.oncanplay = () => { if (!video.paused) stopWaiting(); };
   video.onpause = () => { playBtn.textContent = 'Смотреть'; save(); wake(); };
   video.onended = () => { if (source.next) source.next(); else wake(); };
   video.onerror = () => {
@@ -203,8 +246,10 @@ export async function play(source) {
     const el = h('select', { onchange: () => { onchange(el.value); playBtn.focus(); } },
       list.map((o) => h('option', { value: String(o.id), selected: String(o.id) === String(current) }, o.label)));
     options.append(h('label', {}, label, el));
+    return el;
   }
 
+  let quality = null;
   async function setSubs(id) {
     cues = [];
     draw();
@@ -258,7 +303,7 @@ export async function play(source) {
       if (info.subs.length) select('Субтитры', [{ id: '', label: 'Выключены' }, ...info.subs], '', setSubs);
       if (info.height) options.append(h('span', { class: 'muted' }, `${info.width}×${info.height}`));
     } else if (source.files.length > 1) {
-      select('Качество', source.files.map((f, i) => ({ id: i, label: f.label })), 0, (v) => { const t = now(); file = Number(v); load(t); });
+      quality = select('Качество', source.files.map((f, i) => ({ id: i, label: f.label })), file, (v) => { const t = now(); chosenByHand = true; file = Number(v); load(t); });
     }
     const p = source.progress;
     await load(p && p.time > 30 && p.time < p.duration * 0.95 ? p.time - 3 : 0);
