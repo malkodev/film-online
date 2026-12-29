@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTitle, parsePath, sectionFromPath, matches } from '../lib/library.js';
-import { parseVk, vkSearchUrl } from '../public/shared/vk.js';
+import { parseVk, vkSearchUrl, vkPageUrl } from '../public/shared/vk.js';
 import { toFilm, pickArchiveFiles, cleanQuery, pickStart } from '../public/shared/catalog.js';
 import { describe, decodeText } from '../lib/media.js';
 import { parseCues } from '../public/util.js';
@@ -27,6 +27,7 @@ test('ссылки VK', () => {
   assert.match(parseVk('<iframe src="https://vk.com/video_ext.php?oid=-1&amp;id=2&amp;hash=ab12"></iframe>').embed, /^https:\/\/vk\.ru\/video_ext\.php\?oid=-1&id=2&hash=ab12/);
   assert.equal(parseVk('https://evil.example/video-1_2'), null);
   assert.equal(parseVk('https://evilvk.com/video-1_2'), null);
+  assert.equal(parseVk(vkPageUrl('-1_2')).id, '-1_2');
   assert.equal(parseVk('javascript:alert(1)'), null);
   assert.equal(vkSearchUrl('Брат 2'), 'https://vkvideo.ru/?q=%D0%91%D1%80%D0%B0%D1%82%202');
 });

@@ -1,6 +1,6 @@
-import { h, get, post, ONLINE, loader, toast, clock, moveFocus } from './util.js';
+import { h, get, post, ONLINE, loader, copyText, toast, clock, moveFocus } from './util.js';
 import { pickStart } from './shared/catalog.js';
-import { parseVk } from './shared/vk.js';
+import { parseVk, vkPageUrl } from './shared/vk.js';
 import { play, playVk, isOpen } from './player.js';
 
 const view = document.getElementById('view');
@@ -233,6 +233,16 @@ const vkSearchLink = (href, film, primary) => h('a', { class: `button${primary ?
   if (allowed?.state === 'granted') mine.before = await navigator.clipboard.readText().catch(() => null);
 } }, 'Искать в VK Видео ↗');
 
+function copyVk(v) {
+  const button = h('button', { 'aria-label': `Скопировать ссылку: ${v.title}`, onclick: async () => {
+    const link = vkPageUrl(v.id);
+    if (!await copyText(link)) { toast(`Не получилось скопировать. Вот ссылка: ${link}`); return; }
+    button.textContent = 'Скопировано ✓';
+    setTimeout(() => { button.textContent = 'Копировать ссылку'; }, 2000);
+  } }, 'Копировать ссылку');
+  return button;
+}
+
 function vkPanel(film) {
   const link = h('input', { type: 'text', placeholder: 'или вставь ссылку сюда', 'aria-label': 'Ссылка на видео VK' });
   return [
@@ -297,7 +307,7 @@ async function filmPage(film) {
   }
   if (isFree(film) && !single.length) warmUp(film);
   if (isFree(film)) box.push(h('div', { class: 'row' }, h('button', { class: single.length ? null : 'primary', onclick: () => playFree(isFile ? { ...film, id: film.filmId, progress: film.filmProgress } : film) }, label({ progress: isFile ? film.filmProgress : film.progress }, '▶ Смотреть')), h('span', { class: 'muted' }, 'Бесплатно из открытого архива')));
-  for (const v of film.vk) box.push(h('div', { class: 'row' }, h('button', { class: box.length ? null : 'primary', onclick: () => playVk(v) }, '▶ Смотреть в плеере VK'), h('button', { onclick: async () => { await post('/api/vk/remove', { id: v.id }); render(); } }, 'Убрать')));
+  for (const v of film.vk) box.push(h('div', { class: 'row' }, h('button', { class: box.length ? null : 'primary', onclick: () => playVk(v) }, '▶ Смотреть в плеере VK'), copyVk(v), h('button', { onclick: async () => { await post('/api/vk/remove', { id: v.id }); render(); } }, 'Убрать')));
   const found = box.length > 0;
   box.push(h('div', { class: 'row' }, vkSearchLink(film.vkSearch, film, !found)), vkPanel(film));
 
@@ -365,6 +375,7 @@ async function vkPage() {
     vkPanel(null),
     vk.length ? [h('h2', {}, 'Сохранённые'), h('ul', { class: 'list' }, vk.map((v) => h('li', {}, h('span', {}, v.title), h('span', { class: 'row', style: 'margin:0' },
       h('button', { class: 'primary', onclick: () => playVk(v) }, '▶ Смотреть'),
+      copyVk(v),
       h('button', { onclick: async () => { await post('/api/vk/remove', { id: v.id }); render(); } }, 'Убрать')))))] : null,
   ].flat();
 }

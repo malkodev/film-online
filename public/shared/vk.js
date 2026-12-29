@@ -3,6 +3,8 @@ const HOSTS = /^(?:[\w-]+\.)?(?:vk\.com|vk\.ru|vkvideo\.ru)$/i;
 
 export const vkSearchUrl = (q) => `https://vkvideo.ru/?q=${encodeURIComponent(q)}`;
 
+export const vkPageUrl = (id) => `https://vkvideo.ru/video${id}`;
+
 // Принимает ссылку на видео или код вставки из меню «Поделиться → Экспортировать».
 export function parseVk(input) {
   const text = String(input).trim();

@@ -48,6 +48,22 @@ export function toast(text) {
   timer = setTimeout(() => { el.hidden = true; }, 6000);
 }
 
+// navigator.clipboard есть только на https и localhost, для адреса в домашней сети нужен старый способ.
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch { /* пробуем иначе */ }
+  const area = h('textarea', { readonly: true, style: 'position:fixed;top:0;opacity:0;font-size:16px' });
+  area.value = text;
+  document.body.append(area);
+  area.select();
+  area.setSelectionRange(0, text.length);
+  const ok = document.execCommand('copy');
+  area.remove();
+  return ok;
+}
+
 export function clock(s) {
   s = Math.max(0, Math.floor(s || 0));
   const mm = String(Math.floor(s / 60) % 60);
