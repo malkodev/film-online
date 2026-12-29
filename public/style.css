@@ -104,3 +104,21 @@ button:hover, .button:hover { border-color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .hud { transition: none; } }
 .chips button[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
 @media (max-width: 760px) { .top { position: static; } .search { flex: 0 0 100%; min-width: 0; } }
+
+.loader { display: grid; justify-items: center; gap: .4rem; }
+.loader-pic { width: min(20rem, 70vw); }
+.loader-pic svg { display: block; width: 100%; height: auto; }
+.loader-text { margin: 0; color: var(--muted); }
+.wait .loader-text { color: var(--text); }
+.loading { display: grid; place-items: center; min-height: 45vh; }
+.player.vk .wait { z-index: 1; background: #000; top: 4.5rem; }
+.reel { transform-origin: 60px 80px; animation: reel 2.4s linear infinite; }
+.ray { animation: ray 1.9s ease-in-out infinite; }
+.dust { opacity: 0; animation: dust 4s linear infinite; }
+@keyframes reel { to { transform: rotate(360deg); } }
+@keyframes ray { 0%, 100% { opacity: .75; } 35% { opacity: 1; } 50% { opacity: .82; } 70% { opacity: .95; } }
+@keyframes dust { 0% { opacity: 0; transform: none; } 25% { opacity: .9; } 100% { opacity: 0; transform: translate(70px, -14px); } }
+.cover img { opacity: 0; transition: opacity .35s; }
+.cover img.ready { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .reel, .ray, .dust { animation: none; } .cover img { transition: none; } }
+.hud .primary { background: var(--beam); color: var(--ink); }

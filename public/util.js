@@ -24,6 +24,21 @@ async function call(url, body) {
 export const get = (url) => call(url);
 export const post = (url, body = {}) => call(url, body);
 
+// Заставка загрузки: крутится бобина проектора, в луче плывут пылинки.
+const LOADER = `<svg viewBox="0 0 320 160" aria-hidden="true">
+  <defs><linearGradient id="beam"><stop offset="0" stop-color="#f2b843" stop-opacity=".9"/><stop offset="1" stop-color="#f2b843" stop-opacity="0"/></linearGradient></defs>
+  <path class="ray" d="M92 80 316 8v144z" fill="url(#beam)"/>
+  <g fill="#fff6dc">${[[130, 78, 2, 0], [150, 92, 1.5, -1.1], [168, 66, 2.4, -2.3], [190, 100, 1.8, -0.6], [205, 58, 1.6, -3], [226, 84, 2.6, -1.7], [176, 82, 1.3, -2.7]]
+    .map(([x, y, r, d]) => `<circle class="dust" cx="${x}" cy="${y}" r="${r}" style="animation-delay:${d}s"/>`).join('')}</g>
+  <g class="reel"><circle cx="60" cy="80" r="38" fill="#f4f1ea"/><g fill="#101316"><circle cx="60" cy="80" r="5"/>${[0, 72, 144, 216, 288]
+    .map((a) => `<circle cx="60" cy="57" r="9" transform="rotate(${a} 60 80)"/>`).join('')}</g></g>
+</svg>`;
+export function loader(text = '') {
+  const box = h('div', { class: 'loader' }, h('div', { class: 'loader-pic' }), h('p', { class: 'loader-text' }, text));
+  box.firstChild.innerHTML = LOADER; // постоянная разметка, без данных извне
+  return box;
+}
+
 let timer;
 export function toast(text) {
   const el = document.getElementById('toast');

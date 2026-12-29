@@ -1,7 +1,7 @@
 // Полноэкранный плеер. Файлы, которые браузер не умеет играть сам, сервер отдаёт потоком через ffmpeg:
 // такой поток начинается с нужного места, поэтому реальное время = base + video.currentTime.
 import { pickStart } from './shared/catalog.js';
-import { h, get, post, ONLINE, clock, toast, parseCues, moveFocus } from './util.js';
+import { h, get, post, ONLINE, clock, toast, loader, parseCues, moveFocus } from './util.js';
 
 const root = document.getElementById('player');
 let close = null;
@@ -44,9 +44,10 @@ export function playVk(v) {
   document.addEventListener('keydown', onKey, true);
   root.classList.add('vk');
   const button = backButton();
+  const wait = h('div', { class: 'wait', role: 'status' }, loader('Открываю плеер VK…'));
   root.append(
-    h('div', { class: 'hud head' }, button, h('span', {}, v.title)),
-    h('iframe', { src: v.embed, allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', allowfullscreen: true, title: v.title }),
+    h('div', { class: 'hud head' }, button, h('span', {}, v.title)), wait,
+    h('iframe', { onload: () => wait.remove(), src: v.embed, allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', allowfullscreen: true, title: v.title }),
   );
   button.focus();
 }
@@ -57,7 +58,12 @@ export async function play(source) {
   const video = source.video || h('video', { playsinline: true });
   video.preload = 'auto';
   const cueBox = h('div', { class: 'cue' });
-  const wait = h('div', { class: 'wait' }, 'Загружаю…');
+  const wait = h('div', { class: 'wait', role: 'status' }, loader('Загружаю…'));
+  const waitText = (text) => {
+    const line = wait.querySelector('.loader-text');
+    if (line) line.textContent = text;
+    else wait.replaceChildren(loader(text));
+  };
   const local = Boolean(source.localId);
   let info = null;
   let base = 0;
@@ -150,7 +156,7 @@ export async function play(source) {
   }
   function showWaiting() {
     wait.hidden = false;
-    wait.textContent = 'Загружаю…';
+    waitText('Загружаю…');
     clearInterval(slowTimer);
     const since = Date.now();
     slowTimer = setInterval(() => {
@@ -164,7 +170,7 @@ export async function play(source) {
         toast(`Архив отдаёт медленно, включаю качество полегче: ${source.files[file].label}`);
         load(t);
       } else {
-        wait.textContent = lighter ? 'Архив отвечает медленно. Можно выбрать качество полегче.' : 'Архив отвечает медленно, подожди ещё немного…';
+        waitText(lighter ? 'Архив отвечает медленно. Можно выбрать качество полегче.' : 'Архив отвечает медленно, подожди ещё немного…');
       }
     }, 1000);
   }
