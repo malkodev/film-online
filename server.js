@@ -23,6 +23,7 @@ const MIME = {
   '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/mp4', '.webm': 'video/webm', '.mkv': 'video/x-matroska',
 };
 
+catalog.useCache(path.join(DATA, 'cache'));
 const store = await openStore(path.join(DATA, 'state.json'), { folders: [path.join(os.homedir(), 'Movies')], progress: {}, vk: [] });
 const meta = await openStore(path.join(DATA, 'films.json'), { films: {} });
 
@@ -92,6 +93,7 @@ async function lookupMeta() {
       const film = await catalog.identify(item);
       meta.data.films[key] = { at: Date.now(), film };
       await meta.save();
+      await new Promise((resolve) => { setTimeout(resolve, 500); }); // не упираемся в лимит Википедии
     }
   } catch (err) {
     console.error(`Обложки пока не загрузились: ${err.message}`);

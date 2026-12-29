@@ -32,7 +32,15 @@ function open(onClose) {
 const backButton = () => h('button', { onclick: () => closePlayer() }, '← Назад');
 
 export function playVk(v) {
-  open();
+  // Пока курсор внутри плеера VK, клавиши получает он сам; эта обработка нужна для кнопки «Назад» и сразу после открытия.
+  const onKey = (e) => {
+    if (!['Escape', 'Backspace', 'BrowserBack', 'GoBack'].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closePlayer();
+  };
+  open(() => document.removeEventListener('keydown', onKey, true));
+  document.addEventListener('keydown', onKey, true);
   root.classList.add('vk');
   const button = backButton();
   root.append(
