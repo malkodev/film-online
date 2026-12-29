@@ -11,3 +11,15 @@ if (process.env.OFFLINE_BUILD !== '1') {
   const { buildIndex } = await import('./rezka-index.js');
   await buildIndex();
 }
+
+// Один адрес для всех модулей релиза, включая динамический импорт online.js.
+// Иначе после деплоя браузер может смешать новый HTML со старым роутером.
+const version = process.env.GITHUB_SHA?.slice(0, 12) || Date.now().toString(36);
+for (const name of await fs.readdir('dist', { recursive: true })) {
+  if (!/\.(js|html)$/.test(name)) continue;
+  const path = 'dist/' + name;
+  const source = await fs.readFile(path, 'utf8');
+  const versioned = source.replace(/(["'])(\.\/[\w./-]+\.(?:js|css|json))\1/g,
+    (_, quote, url) => quote + url + '?v=' + version + quote);
+  if (versioned !== source) await fs.writeFile(path, versioned);
+}
