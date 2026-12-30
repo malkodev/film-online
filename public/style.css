@@ -169,3 +169,12 @@ input[type=password] { padding: .6rem .9rem; background: var(--panel); border: 1
 .jump input[type=text] { width: 6.5rem; min-width: 0; min-height: 3rem; padding: .3rem .7rem; }
 .player.vk .hud button { white-space: nowrap; }
 @media (max-width: 760px) { .player.vk .hud { gap: .5rem; flex-wrap: wrap; } .hud-title { order: 1; flex: 1 0 100%; } .jump { margin-left: auto; } .jump input[type=text] { width: 5.4rem; padding-inline: .5rem; } }
+
+.yt-options { margin-top: 2rem; color: var(--muted); }
+.yt-options summary { cursor: pointer; margin-bottom: 1rem; }
+.yt-options .watch { color: var(--text); }
+.video .row a { color: var(--muted); font-size: .9rem; }
+@media (max-width: 700px) {
+  .player.vk:not(.auto) .head { flex-wrap: wrap; gap: .45rem; }
+  .player.vk:not(.auto) .hud-title { display: none; }
+}

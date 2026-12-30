@@ -62,3 +62,23 @@ export async function searchYoutube({ q, key, long, page }) {
   }));
   return { videos, next: found.nextPageToken || null };
 }
+
+export const channels = ['Мосфильм', 'Киностудия Горького', 'СТВ', 'Союзмультфильм'];
+export function youtubeStart(input) {
+  if (!parseYoutube(input)) return 0;
+  const url = new URL(String(input).trim().replace(/^(?!https?:)/i, 'https://'));
+  const time = url.searchParams.get('t') || url.searchParams.get('start') || new URLSearchParams(url.hash.slice(1)).get('t') || '';
+  const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/i.exec(time);
+  const t = m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0;
+  return Number.isSafeInteger(t) ? t : 0;
+}
+
+export function filterVideos(list, text, channel, long) {
+  const clean = s => s.toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const tokens = clean(text).split(' ');
+  return list.filter(v => {
+    if ((channel && v.channel !== channel) || (long && !(v.duration > 1200))) return false;
+    const value = clean([v.title, v.channel, v.year, v.id].join(' '));
+    return tokens.every(token => value.includes(token));
+  });
+}

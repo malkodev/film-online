@@ -2,7 +2,7 @@ import { stopTab } from './shared/web-source.js';
 // Полноэкранный плеер. Файлы, которые браузер не умеет играть сам, сервер отдаёт потоком через ffmpeg:
 // такой поток начинается с нужного места, поэтому реальное время = base + video.currentTime.
 import { pickStart } from './shared/catalog.js';
-import { youtubeEmbed } from './shared/youtube.js';
+import { youtubeEmbed, youtubePage } from './shared/youtube.js';
 import { parseMoment } from './shared/text.js';
 import { h, get, post, ONLINE, clock, toast, loader, parseCues, moveFocus } from './util.js';
 
@@ -36,11 +36,11 @@ function open(onClose) {
 const backButton = () => h('button', { onclick: () => closePlayer() }, '← Назад');
 
 export const playVk = (v) => playEmbed(v.title, (t) => v.embed + (t ? `&t=${Math.floor(t / 3600)}h${Math.floor(t / 60) % 60}m${t % 60}s` : ''), 'Открываю плеер VK…', true);
-export const playYoutube = (v) => playEmbed(v.title, (t) => youtubeEmbed(v.id) + (t ? `&start=${t}` : ''), 'Открываю YouTube…');
+export const playYoutube = (v) => playEmbed(v.title, (t) => youtubeEmbed(v.id) + (t ? `&start=${t}` : ''), 'Открываю YouTube…', false, v);
 
 // autoHide: прятать «Назад» и название. Для YouTube выключено: его правила запрещают класть что-либо поверх плеера.
 // srcAt(секунды): адрес плеера, который начинает с этого места.
-function playEmbed(title, srcAt, waiting, autoHide = false) {
+function playEmbed(title, srcAt, waiting, autoHide = false, youtube = null) {
   // Поверх чужого плеера ничего не лежит: его кнопки, звук и перемотка должны работать с первого касания.
   // Движений мыши внутри него страница не видит, поэтому спрятанную панель возвращает стрелка в левом верхнем углу.
   let timer;
@@ -79,7 +79,7 @@ function playEmbed(title, srcAt, waiting, autoHide = false) {
       allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', allowfullscreen: true, title });
     return [wait, frame];
   };
-  let shown = makeFrame(0);
+  let shown = makeFrame(youtube?.start || 0);
   // Чужой плеер открывается заново с нужного места. Новый iframe, а не новый src: иначе кнопка «Назад» браузера листала бы плеер.
   const jump = h('form', { class: 'jump', onsubmit: (e) => {
     e.preventDefault();
@@ -93,7 +93,7 @@ function playEmbed(title, srcAt, waiting, autoHide = false) {
     button.focus();
     wake();
   } }, minute, h('button', {}, 'Перейти'));
-  root.append(h('div', { class: 'hud head', onpointermove: wake }, button, h('span', { class: 'hud-title' }, title), jump), ...shown, ...(autoHide ? [corner] : []));
+  root.append(h('div', { class: 'hud head', onpointermove: wake }, button, h('span', { class: 'hud-title' }, title), youtube && h('a', { class: 'button', target: '_blank', rel: 'noopener', href: youtubePage(youtube.id), 'aria-label': 'Открыть на YouTube' }, 'YouTube ↗'), jump), ...shown, ...(autoHide ? [corner] : []));
   button.focus();
 }
 

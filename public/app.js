@@ -1,7 +1,8 @@
 import { h, get, post, ONLINE, loader, copyText, toast, clock, moveFocus } from './util.js';
 import { readFeatured } from './shared/featured.js';
 import { watchUpdates } from './update.js';
-import { youtubePageView } from './youtube.js';
+import { parseYoutube } from './shared/youtube.js';
+import { youtubePageView, youtubeMatches } from './youtube.js';
 import { pickStart } from './shared/catalog.js';
 import { parseVk, vkPageUrl } from './shared/vk.js';
 import { play, playVk, playYoutube, isOpen } from './player.js';
@@ -208,6 +209,7 @@ async function searchPage(q) {
     h('h1', {}, `Поиск: ${q}`),
     h('section', { class: 'watch' }, h('div', { class: 'row' }, vkSearchLink(data.vkSearch, { title: q }), h('a', { class: 'button', href: `#/yt/${encodeURIComponent(q)}` }, 'Искать на YouTube')), vkPanel({ title: q })),
     ...shelf('У тебя', own),
+    youtubeMatches(q),
     ...shelf('Каталог', films),
     data.offline && h('p', { class: 'muted' }, 'Каталог сейчас не отвечает, показаны только твои файлы и видео.'),
     !data.offline && !own.length && !films.length && h('p', { class: 'empty' }, 'В основном каталоге совпадений нет.'),
@@ -473,7 +475,7 @@ form.addEventListener('submit', (e) => {
   e.preventDefault();
   const q = form.q.value.trim();
   if (!q) return form.q.focus();
-  const hash = `#/search/${encodeURIComponent(q)}`;
+  const hash = `#/${parseYoutube(q) ? "yt" : "search"}/${encodeURIComponent(q)}`;
   if (hash === location.hash) render();
   else location.hash = hash;
 });
