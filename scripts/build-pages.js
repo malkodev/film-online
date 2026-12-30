@@ -2,15 +2,11 @@
 import fs from 'node:fs/promises';
 
 await fs.rm('dist', { recursive: true, force: true });
-await fs.cp('public', 'dist', { recursive: true });
+const hidden = new Set(['public/rezka.js', 'public/rezka-index.json', 'public/shared/rezka.js', 'public/web-watch.js']);
+await fs.cp('public', 'dist', { recursive: true, filter: src => !hidden.has(src.replaceAll('\\', '/')) });
 const html = await fs.readFile('dist/index.html', 'utf8');
 if (!html.includes('data-mode="server"')) throw new Error('В index.html нет data-mode="server"');
 await fs.writeFile('dist/index.html', html.replace('data-mode="server"', 'data-mode="online"'));
-
-if (process.env.OFFLINE_BUILD !== '1') {
-  const { buildIndex } = await import('./rezka-index.js');
-  await buildIndex();
-}
 
 // Один адрес для всех модулей релиза, включая динамический импорт online.js.
 // Иначе после деплоя браузер может смешать новый HTML со старым роутером.
